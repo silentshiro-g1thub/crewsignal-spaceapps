@@ -4,13 +4,16 @@ CrewSignal targets **WCAG 2.2 AA** across desktop, tablet, and mobile viewports.
 
 ## Responsive Layout Matrix
 
-| Viewport (CSS px) | Form Factor | Navigation Pattern | Grid / Content Columns | Chart & Explorer Behavior |
-| :--- | :--- | :--- | :--- | :--- |
-| `320` | Narrow mobile / 400% zoom reflow | Bottom bar or collapsible drawer; single-line header actions | 1 column, full-width cards | Charts reflow cleanly to width; data table directly accessible; Body Explorer defaults to selectable system list + details |
-| `390` | Standard mobile portrait | Compact bottom nav (primary routes) + overflow sheet | 1 column | Stacked metric cards; collapsible trend filters; 2D/list Body Explorer fallback on constrained GPUs |
-| `768` | Tablet portrait / split-view | Left rail or compact top nav depending on orientation | 2 columns for summary cards, 1 column for dense forms | Side-by-side chart and summary stats; Body Explorer splits visual and selected-system panel vertically or 60/40 |
-| `1024` | Small laptop / tablet landscape | Persistent left sidebar (`240px`) | 2 to 3 columns | Full interactive trend chart with inline keyboard legend; Body Explorer 2-pane layout (visual + inspector) |
-| `1440` | Desktop widescreen | Persistent left sidebar + constrained reading measure (`max-w` per panel) | 3 to 4 summary columns; 2-column detail views | Full chart canvas with aligned summary table toggle; 3D/2D Body Explorer beside complete metric context panel |
+The crescent and pulse identify CrewSignal on the desktop and web. Night mode pairs a violet sky with pale controls. Light mode uses lavender surfaces and plum text. Both use local Inter fonts. The astronaut and fox appear on Today, outside the reading and chart areas.
+
+| Viewport (CSS px) | Navigation | Indicator columns | Check-in columns |
+| :--- | :--- | :--- | :--- |
+| 320 to 620 | Bottom bar | 1 | 1 |
+| 621 to 900 | Bottom bar | 2 | 1 |
+| 901 to 1060 | Compact top bar | 3 | 2 |
+| Above 1060 | Top bar | 3 to 4 | 2 |
+
+The save bar stays above the bottom navigation. On screens 490px tall or shorter it follows the form in normal document flow to leave room for entry. Each check-in group has a screen reader legend and a visible heading beside a separate Skip button.
 
 ## Orientation and Split-View Support
 

@@ -1,0 +1,13 @@
+{
+  "name": "CrewSignal | Local-First Health Journal",
+  "short_name": "CrewSignal",
+  "display": "standalone",
+  "start_url": "./",
+  "background_color": "#201a40",
+  "theme_color": "#201a40",
+  "icons": [
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ],
+  "description": "Local-first, offline-capable personal and mission health journal. Data stays on your device with optional encrypted backup exports."
+}

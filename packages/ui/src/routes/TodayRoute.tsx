@@ -21,7 +21,8 @@ const DEFAULT_DISPLAY_UNITS: AppPreferences['displayUnits'] = {
   fluid_intake: 'ml',
   body_weight: 'kg',
 };
-import { Lock, Play, ShieldCheck, Archive, Calendar, Clock } from 'lucide-react';
+import { MetricIcon } from '../components/MetricIcon';
+import { Plus, TrendingUp, ArrowUpRight, Archive, Clock } from 'lucide-react';
 import { useCrewSignal } from '../context/CrewSignalContext';
 
 function getLatestObservationByMetric(
@@ -66,9 +67,8 @@ export const TodayRoute: React.FC = () => {
     activeWorkspace,
     bundle,
     clock,
-    vaultStatus,
+    setSelectedMetricId,
     navigate,
-    lockVault,
   } = useCrewSignal();
 
   const observations = useMemo(
@@ -156,76 +156,37 @@ export const TodayRoute: React.FC = () => {
 
   return (
     <section className="cs-route cs-today-route" aria-labelledby="today-heading">
-      <header className="cs-route-header cs-card">
-        <div className="cs-route-header-main">
-          <div className="cs-badge-row">
-            <span className="cs-badge cs-badge-neutral">
-              {workspaceHeader.modeLabel}
-            </span>
-            {workspaceHeader.isDemo && (
-              <span className="cs-badge cs-badge-warning" role="status">
-                Synthetic Demo Data
-              </span>
-            )}
-            {activeWorkspace?.kind === 'mission' && (
-              <span className="cs-badge cs-badge-accent">Mission Clock</span>
-            )}
-          </div>
+      <header className="cs-route-header">
+        <div>
           <h1 id="today-heading" className="cs-heading-1">
-            {workspaceHeader.primaryDate}
+            {activeWorkspace?.kind === 'mission' ? workspaceHeader.primaryDate : 'Today'}
           </h1>
-          <p className="cs-text-supporting cs-inline-meta">
-            <Clock size={14} aria-hidden="true" />
+          <p className="cs-inline-meta">
+            <Clock size={16} aria-hidden="true" />
+            {activeWorkspace?.kind !== 'mission' && (
+              <span>{new Intl.DateTimeFormat('en', {
+                weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC',
+              }).format(new Date(workspaceHeader.primaryDate))}</span>
+            )}
             <span>{workspaceHeader.secondaryMeta}</span>
+            {workspaceHeader.isDemo && <strong role="status">Synthetic demo data</strong>}
           </p>
         </div>
-
         <div className="cs-action-row">
-          <button
-            type="button"
-            className="cs-btn cs-btn-primary cs-touch-target"
-            onClick={() => navigate('check_in')}
-          >
-            <Play size={16} aria-hidden="true" />
-            <span>Start Check-in</span>
+          <button type="button" className="cs-btn cs-btn-secondary" onClick={() => navigate('more', 'interchange')}>
+            <Archive size={17} aria-hidden="true" /> Backup
           </button>
-          <button
-            type="button"
-            className="cs-btn cs-btn-secondary cs-touch-target"
-            onClick={() => {
-              if (vaultStatus?.unlocked) {
-                lockVault();
-              } else {
-                navigate('more');
-              }
-            }}
-          >
-            <Lock size={16} aria-hidden="true" />
-            <span>{vaultStatus?.unlocked ? 'Lock Vault' : vaultStatus.configured ? 'Vault Locked' : 'Vault off'}</span>
-          </button>
-          <button
-            type="button"
-            className="cs-btn cs-btn-secondary cs-touch-target"
-            onClick={() => navigate('more')}
-          >
-            <Archive size={16} aria-hidden="true" />
-            <span>Backup</span>
+          <button type="button" className="cs-btn cs-btn-primary" onClick={() => navigate('check_in')}>
+            <Plus size={19} aria-hidden="true" /> Start check-in
           </button>
         </div>
       </header>
 
-      <section className="cs-card cs-due-section" aria-labelledby="due-heading">
-        <div className="cs-section-header">
-          <h2 id="due-heading" className="cs-heading-2">
-            <Calendar size={16} aria-hidden="true" />
-            <span>Due Routine Indicators</span>
-          </h2>
-          <span className="cs-text-supporting">
-            {dueMetrics.length === 0
-              ? 'All scheduled indicators logged'
-              : `${dueMetrics.length} ready to record`}
-          </span>
-        </div>
+      <section className="cs-due-section" aria-labelledby="due-heading">
+        <h2 id="due-heading">Daily routine</h2>
+        <p>{dueMetrics.length
+          ? (schedules.length ? 'Due for a reading' : 'Suggested readings to get started')
+          : 'You’re up to date'}</p>
         {dueMetrics.length === 0 ? (
           <p className="cs-text-body">
             Every scheduled indicator in this workspace has a recent observation. You can still log an extra reading or review trends.
@@ -237,9 +198,9 @@ export const TodayRoute: React.FC = () => {
                 <button
                   type="button"
                   className="cs-chip cs-touch-target"
-                  onClick={() => navigate('check_in')}
+                  onClick={() => navigate('check_in', metricId)}
                 >
-                  {METRIC_DEFINITIONS[metricId].shortLabel}
+                  {METRIC_DEFINITIONS[metricId].shortLabel} <ArrowUpRight size={16} aria-hidden="true" />
                 </button>
               </li>
             ))}
@@ -250,8 +211,7 @@ export const TodayRoute: React.FC = () => {
       <section aria-labelledby="indicators-heading">
         <div className="cs-section-header">
           <h2 id="indicators-heading" className="cs-heading-2">
-            <ShieldCheck size={16} aria-hidden="true" />
-            <span>All 12 Health Indicators</span>
+            <span>Health indicators</span>
           </h2>
           <span className="cs-text-supporting">
             Self-logged readings, non-diagnostic
@@ -283,35 +243,38 @@ export const TodayRoute: React.FC = () => {
                 aria-label={def.name}
               >
                 <div className="cs-metric-card-top">
-                  <h3 className="cs-metric-title">{def.shortLabel}</h3>
-                  <span className={`cs-status-pill cs-status-${readingStatus}`}>
-                    {readingStatus.replace('_', ' ')}
-                  </span>
+                  <h3 className="cs-metric-title"><MetricIcon id={metricId} />{def.shortLabel}</h3>
+                  {obs && <span className={`cs-status-pill cs-status-${readingStatus}`}>
+                    {readingStatus.replace(/_/g, ' ')}
+                  </span>}
                 </div>
                 <p className="cs-metric-value">
                   {obs
                     ? formatObservationDisplay(obs, DEFAULT_DISPLAY_UNITS).primaryText
                     : 'Not logged'}
                 </p>
-                <p className="cs-text-supporting cs-metric-meta">
-                  {obs
-                    ? `Latest: ${formatShortTimestamp(obs)}`
-                    : `Unit: ${def.canonicalUnit}`}
-                </p>
+                {obs && <p className="cs-text-supporting cs-metric-meta">
+                  Latest · {formatShortTimestamp(obs)}
+                </p>}
                 <div className="cs-metric-card-actions">
                   <button
                     type="button"
                     className="cs-btn cs-btn-ghost cs-touch-target"
-                    onClick={() => navigate('check_in')}
+                    onClick={() => navigate('check_in', metricId)}
+                    aria-label={'Record ' + def.shortLabel}
                   >
-                    Record
+                    <Plus size={16} aria-hidden="true" /> Record
                   </button>
                   <button
                     type="button"
                     className="cs-btn cs-btn-ghost cs-touch-target"
-                    onClick={() => navigate('trends')}
+                    aria-label={'Trend for ' + def.shortLabel}
+                    onClick={() => {
+                      setSelectedMetricId(metricId);
+                      navigate('trends');
+                    }}
                   >
-                    Trend
+                    <TrendingUp size={16} aria-hidden="true" /> Trend
                   </button>
                 </div>
               </article>

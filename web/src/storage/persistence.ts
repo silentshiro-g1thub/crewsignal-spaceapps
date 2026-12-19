@@ -8,10 +8,10 @@ export interface StoragePersistenceStatus {
 }
 
 const DEFAULT_UNSUPPORTED_WARNING =
-  'Browser storage persistence API is unavailable. Stored data may be cleared under storage pressure or when site data is deleted.';
+  'Persistent storage is unavailable. Your browser may clear local data. Keep an encrypted backup.';
 
 const DEFAULT_BEST_EFFORT_WARNING =
-  'Browser storage is best-effort and may be cleared automatically under storage pressure or when site data is wiped. Keep an encrypted backup export.';
+  'Your browser may clear local data. Keep an encrypted backup.';
 
 function getStorageManager(): StorageManager | null {
   if (typeof navigator === 'undefined') {

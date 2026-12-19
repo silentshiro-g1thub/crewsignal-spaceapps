@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useLayoutEffect, type ReactNode } from 'react';
 import {
   Activity,
   CalendarCheck,
@@ -46,6 +46,7 @@ export function AppShell({ children, detailPane }: AppShellProps) {
   const {
     route,
     setRoute,
+    navigate,
     theme,
     toggleTheme,
     workspaces,
@@ -64,6 +65,10 @@ export function AppShell({ children, detailPane }: AppShellProps) {
     clearError,
   } = useCrewSignal();
 
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+  }, [route]);
+
   const workspaceKind: WorkspaceKind = activeWorkspace?.kind ?? 'everyday';
   const isDurable = storageHealth?.durable === true && !storageHealth.isMemoryOnly;
   const storageLabel = !storageHealth
@@ -71,7 +76,7 @@ export function AppShell({ children, detailPane }: AppShellProps) {
     : !storageHealth.available
       ? 'Storage unavailable'
       : isDurable
-        ? `Durable (${storageHealth.backend})`
+        ? 'On device'
         : 'Temporary memory';
   const storageTone = !storageHealth
     ? ''
@@ -94,19 +99,44 @@ export function AppShell({ children, detailPane }: AppShellProps) {
       <header className="cs-topbar" role="banner">
         <div className="cs-topbar-brand">
           <span className="cs-brand-mark">
-            <span className="cs-brand-dot" aria-hidden="true" />
+            <span className="cs-symbol" aria-hidden="true" />
             <span>CrewSignal</span>
           </span>
+        </div>
+        <nav className="cs-nav" aria-label="Primary navigation">
+          <ul className="cs-nav-list">
+            {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
+              const isCurrent = route === id;
+              return (
+                <li key={id} className="cs-nav-item">
+                  <button
+                    type="button"
+                    className="cs-nav-link"
+                    aria-current={isCurrent ? 'page' : undefined}
+                    onClick={() => setRoute(id)}
+                  >
+                    <Icon size={20} aria-hidden="true" />
+                    <span className="cs-nav-label">{label}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
 
-          <span
-            className={`cs-badge cs-badge--${workspaceKind}`}
-            data-testid="active-workspace-badge"
-          >
-            {WORKSPACE_KIND_LABELS[workspaceKind]}
-            {activeWorkspace ? `: ${activeWorkspace.name}` : ''}
-          </span>
-
-          {workspaces.length > 1 ? (
+        <div className="cs-topbar-controls">
+          {workspaces.length <= 1 ? (
+            <span
+              className={`cs-badge cs-badge--${workspaceKind}`}
+              data-testid="active-workspace-badge"
+              title={activeWorkspace?.name}
+            >
+              {WORKSPACE_KIND_LABELS[workspaceKind]}
+              {activeWorkspace && activeWorkspace.name !== WORKSPACE_KIND_LABELS[workspaceKind] && (
+                <span className="cs-workspace-name">: {activeWorkspace.name}</span>
+              )}
+            </span>
+          ) : (
             <div className="cs-workspace-switcher">
               <label htmlFor="cs-workspace-select" className="cs-sr-only">
                 Switch active workspace
@@ -129,21 +159,13 @@ export function AppShell({ children, detailPane }: AppShellProps) {
                 ))}
               </select>
             </div>
-          ) : null}
-        </div>
-
-        <div className="cs-topbar-controls">
-          <span className={`cs-chip ${storageTone}`} title={storageHealth?.message}>
-            <Database size={14} aria-hidden="true" />
-            <span>{storageLabel}</span>
-          </span>
-
+          )}
           <button
             type="button"
             className="cs-btn cs-btn--ghost"
-            onClick={vaultStatus.unlocked ? lockVault : () => setRoute('more')}
+            onClick={vaultStatus.unlocked ? lockVault : () => navigate('more', 'settings')}
             aria-label={
-              vaultStatus.unlocked ? 'Lock vault and clear session key' : vaultStatus.configured ? 'Vault is locked. Open More' : 'Vault is off. Open More'
+              vaultStatus.unlocked ? 'Lock vault and clear session key' : vaultStatus.configured ? 'Vault is locked. Open settings' : 'Vault is off. Open settings'
             }
           >
             {vaultStatus.unlocked ? (
@@ -170,15 +192,20 @@ export function AppShell({ children, detailPane }: AppShellProps) {
         </div>
       </header>
 
-      {storagePersistenceBanner ? (
-        <div className="cs-banner cs-banner--warn" role="alert">
-          <span className="cs-row">
-            <ShieldAlert size={16} aria-hidden="true" />
-            <span>{storagePersistenceBanner}</span>
-          </span>
-        </div>
-      ) : null}
-
+      <div className="cs-storage">
+        <span className={`cs-chip ${storageTone}`} title={storageHealth?.message}>
+          <Database size={14} aria-hidden="true" />
+          <span>{storageLabel}</span>
+        </span>
+        {storagePersistenceBanner && (
+          <div className="cs-storage-warning" role="alert">
+            <span className="cs-row">
+              <ShieldAlert size={16} aria-hidden="true" />
+              <span>{storagePersistenceBanner}</span>
+            </span>
+          </div>
+        )}
+      </div>
       {stagedUpdateAvailable ? (
         hasUnsavedDraft ? (
           <div className="cs-banner cs-banner--warn" role="status">
@@ -215,27 +242,6 @@ export function AppShell({ children, detailPane }: AppShellProps) {
       ) : null}
 
       <div className={bodyFrameClass}>
-        <nav className="cs-nav" aria-label="Primary navigation">
-          <ul className="cs-nav-list">
-            {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
-              const isCurrent = route === id;
-              return (
-                <li key={id} className="cs-nav-item">
-                  <button
-                    type="button"
-                    className="cs-nav-link"
-                    aria-current={isCurrent ? 'page' : undefined}
-                    onClick={() => setRoute(id)}
-                  >
-                    <Icon size={20} aria-hidden="true" />
-                    <span className="cs-nav-label">{label}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </nav>
-
         <div className="cs-main-wrapper">
           <main id="main-content" tabIndex={-1} className="cs-main">
             {children}

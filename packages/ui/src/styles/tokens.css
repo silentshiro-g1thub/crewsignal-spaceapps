@@ -8,31 +8,31 @@
 [data-theme='dark'] {
   color-scheme: dark;
 
-  --bg: #0c1118;
-  --surface: #141c27;
-  --surface-elevated: #1b2635;
-  --surface-hover: #223044;
+  --bg: #201a40;
+  --surface: #403362;
+  --surface-elevated: #544376;
+  --surface-hover: #685389;
 
-  --text-primary: #edf2f7;
-  --text-secondary: #b8c6d8;
-  --text-muted: #93a7bf;
-  --text-inverse: #091018;
+  --text-primary: #fffaff;
+  --text-secondary: #e8e0f8;
+  --text-muted: #d9cdec;
+  --text-inverse: #291c44;
 
-  --accent: #63b8ff;
-  --accent-strong: #87caff;
-  --accent-surface: rgba(99, 184, 255, 0.16);
+  --accent: #fae3fc;
+  --accent-strong: #fff7ff;
+  --accent-surface: rgba(232, 197, 255, 0.16);
 
-  --ok: #50d4a4;
+  --ok: #afffe1;
   --ok-surface: rgba(80, 212, 164, 0.16);
-  --warn: #f7bf56;
+  --warn: #ffe0a8;
   --warn-surface: rgba(247, 191, 86, 0.16);
-  --danger: #ff8a8a;
+  --danger: #ffd2db;
   --danger-surface: rgba(255, 138, 138, 0.16);
 
-  --border: #33455c;
-  --border-strong: #6d839e;
+  --border: #695887;
+  --border-strong: #b9a6d4;
 
-  --badge-everyday-bg: rgba(99, 184, 255, 0.18);
+  --badge-everyday-bg: rgba(232, 197, 255, 0.18);
   --badge-everyday-fg: #9bd2ff;
   --badge-mission-bg: rgba(80, 212, 164, 0.18);
   --badge-mission-fg: #8ce8c6;
@@ -46,32 +46,32 @@
 [data-theme='light'] {
   color-scheme: light;
 
-  --bg: #f3f6fa;
+  --bg: #f1ebfa;
   --surface: #ffffff;
-  --surface-elevated: #e9eff6;
-  --surface-hover: #dde6f0;
+  --surface-elevated: #ece3fa;
+  --surface-hover: #dfcff5;
 
-  --text-primary: #0f172a;
-  --text-secondary: #334155;
-  --text-muted: #475569;
+  --text-primary: #2e2048;
+  --text-secondary: #4a3961;
+  --text-muted: #59486d;
   --text-inverse: #ffffff;
 
-  --accent: #0369a1;
-  --accent-strong: #075985;
-  --accent-surface: rgba(3, 105, 161, 0.11);
+  --accent: #593483;
+  --accent-strong: #472678;
+  --accent-surface: rgba(102, 66, 158, 0.11);
 
-  --ok: #047857;
+  --ok: #065941;
   --ok-surface: rgba(4, 120, 87, 0.11);
-  --warn: #a16207;
+  --warn: #784109;
   --warn-surface: rgba(161, 98, 7, 0.12);
   --danger: #b91c1c;
   --danger-surface: rgba(185, 28, 28, 0.11);
 
-  --border: #cbd5e1;
-  --border-strong: #64748b;
+  --border: #d5c4e9;
+  --border-strong: #796192;
 
-  --badge-everyday-bg: rgba(3, 105, 161, 0.12);
-  --badge-everyday-fg: #075985;
+  --badge-everyday-bg: rgba(102, 66, 158, 0.12);
+  --badge-everyday-fg: #472678;
   --badge-mission-bg: rgba(4, 120, 87, 0.12);
   --badge-mission-fg: #065f46;
   --badge-demo-bg: rgba(161, 98, 7, 0.14);
@@ -82,7 +82,7 @@
 }
 
 :root {
-  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
+  --font-sans: 'Crew Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
     'Helvetica Neue', Arial, sans-serif;
   --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
 
@@ -95,8 +95,8 @@
   --space-8: 2rem;
 
   --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
+  --radius-md: 16px;
+  --radius-lg: 26px;
   --radius-pill: 9999px;
 
   --touch-min: 44px;

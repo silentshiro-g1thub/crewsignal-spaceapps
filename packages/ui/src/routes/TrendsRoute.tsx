@@ -1,3 +1,4 @@
+import { MetricIcon } from '../components/MetricIcon';
 import React, { useMemo, useState } from 'react';
 import {
   CONVERSION_RULE_VERSION,
@@ -43,11 +44,12 @@ export const TrendsRoute: React.FC = () => {
   const {
     activeWorkspace,
     bundle,
+    selectedMetricId: selectedMetric,
+    setSelectedMetricId: setSelectedMetric,
     checkInService,
     refreshWorkspaceBundle,
   } = useCrewSignal();
 
-  const [selectedMetric, setSelectedMetric] = useState<MetricId>('heart_rate');
   const [editingObsId, setEditingObsId] = useState<string | null>(null);
   const [correctedValue, setCorrectedValue] = useState<string>('');
   const [correctedSystolic, setCorrectedSystolic] = useState<string>('');
@@ -220,10 +222,10 @@ export const TrendsRoute: React.FC = () => {
       <header className="cs-route-header cs-card">
         <div>
           <h1 id="trends-heading" className="cs-heading-1">
-            Trends & History
+            Trends & history
           </h1>
           <p className="cs-text-supporting">
-            Inspect personal observations across all 12 indicators with correction history preserved.
+            Compare readings over time and review past corrections.
           </p>
         </div>
         <label className="cs-field">
@@ -248,7 +250,7 @@ export const TrendsRoute: React.FC = () => {
 
       <div className="cs-card">
         <div className="cs-section-header">
-          <h2 className="cs-heading-2">{def.name}</h2>
+          <h2 className="cs-heading-2"><MetricIcon id={selectedMetric} />{def.name}</h2>
           {activeReference ? (
             <span className="cs-badge cs-badge-neutral">
               Personal reference: {activeReference.label} (v{activeReference.version})

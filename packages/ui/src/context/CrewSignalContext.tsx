@@ -58,7 +58,8 @@ export interface CrewSignalContextValue {
   // Navigation & UI state
   route: CrewSignalRoute;
   setRoute: (route: CrewSignalRoute) => void;
-  navigate: (route: CrewSignalRoute) => void;
+  navigate: (route: CrewSignalRoute, target?: MetricId | 'settings' | 'interchange') => void;
+  target?: MetricId | 'settings' | 'interchange';
   theme: CrewSignalTheme;
   setTheme: (theme: CrewSignalTheme) => void;
   toggleTheme: () => void;
@@ -131,9 +132,6 @@ function readInitialTheme(fallback: CrewSignalTheme): CrewSignalTheme {
   try {
     const stored = window.localStorage.getItem('crewsignal-theme');
     if (stored === 'dark' || stored === 'light') return stored;
-    if (window.matchMedia?.('(prefers-color-scheme: light)').matches) {
-      return 'light';
-    }
   } catch {
     // Ignore storage access errors in restricted environments.
   }
@@ -192,6 +190,12 @@ export function CrewSignalProvider({
   const [theme, setThemeState] = useState<CrewSignalTheme>(() =>
     readInitialTheme(initialTheme),
   );
+  const [target, setTarget] = useState<CrewSignalContextValue['target']>();
+  const navigate = useCallback<CrewSignalContextValue['navigate']>((next, destination) => {
+    setTarget(destination);
+    setRoute(next);
+  }, []);
+
   const [selectedMetricId, setSelectedMetricId] = useState<MetricId>('heart_rate');
 
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
@@ -468,8 +472,9 @@ export function CrewSignalProvider({
   const value = useMemo<CrewSignalContextValue>(
     () => ({
       route,
-      setRoute,
-      navigate: setRoute,
+      setRoute: navigate,
+      navigate,
+      target,
       theme,
       setTheme,
       toggleTheme,
@@ -518,6 +523,8 @@ export function CrewSignalProvider({
     }),
     [
       route,
+      navigate,
+      target,
       theme,
       setTheme,
       toggleTheme,

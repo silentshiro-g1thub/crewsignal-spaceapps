@@ -90,11 +90,11 @@ import { useCrewSignal } from '../context/CrewSignalContext';
 type MoreTabId = 'interchange' | 'reports' | 'sources' | 'body' | 'settings';
 
 const MORE_TABS: Array<{ id: MoreTabId; label: string }> = [
-  { id: 'interchange', label: 'Import & Export' },
+  { id: 'interchange', label: 'Import & export' },
   { id: 'reports', label: 'Reports' },
   { id: 'sources', label: 'Sources' },
-  { id: 'body', label: 'Body Explorer' },
-  { id: 'settings', label: 'Settings & Vault' },
+  { id: 'body', label: 'Body explorer' },
+  { id: 'settings', label: 'Settings & vault' },
 ];
 
 export const MoreRoute: React.FC = () => {
@@ -117,6 +117,7 @@ export const MoreRoute: React.FC = () => {
     refreshWorkspaceBundle,
     selectWorkspace: switchWorkspace,
     refreshVaultStatus,
+    target,
     unlockVault: contextUnlockVault,
     lockVault,
   } = useCrewSignal();
@@ -137,11 +138,15 @@ export const MoreRoute: React.FC = () => {
     }
   };
 
-  const [activeTab, setActiveTab] = useState<MoreTabId>(vaultStatus.configured && !vaultStatus.unlocked ? 'settings' : 'interchange');
+  const [activeTab, setActiveTab] = useState<MoreTabId>(
+    target === 'settings' || target === 'interchange'
+      ? target
+      : vaultStatus.configured && !vaultStatus.unlocked ? 'settings' : 'interchange',
+  );
   const [notice, setNotice] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Import & Export state
+  // Import & export state
   const [csvText, setCsvText] = useState<string>('');
   const [csvPreview, setCsvPreview] = useState<CsvMappingPreview | null>(null);
   const [csvColumnMapping, setCsvColumnMapping] = useState<CsvUserColumnMapping>({});
@@ -163,7 +168,7 @@ export const MoreRoute: React.FC = () => {
   const [includeNotes, setIncludeNotes] = useState<boolean>(false);
   const [includeIdentifiers, setIncludeIdentifiers] = useState<boolean>(true);
 
-  // Settings & Vault state
+  // Settings & vault state
   const [newWsName, setNewWsName] = useState<string>('');
   const [newWsKind, setNewWsKind] = useState<WorkspaceKind>('everyday');
   const [newWsMissionStart, setNewWsMissionStart] = useState<string>('');
@@ -599,10 +604,10 @@ export const MoreRoute: React.FC = () => {
       <header className="cs-route-header cs-card">
         <div>
           <h1 id="more-heading" className="cs-heading-1">
-            More
+            Tools & settings
           </h1>
           <p className="cs-text-supporting">
-            Import/export, privacy-checked reports, offline evidence sources, body explorer, and vault settings.
+            Manage your workspace, move your data and explore the research.
           </p>
         </div>
       </header>
@@ -1036,7 +1041,7 @@ export const MoreRoute: React.FC = () => {
       )}
 
       {activeTab === 'body' && (
-        <div role="tabpanel" aria-label="Body Explorer">
+        <div role="tabpanel" aria-label="Body explorer">
           <BodyExplorerPanel observations={observations} />
         </div>
       )}
@@ -1344,7 +1349,7 @@ export const MoreRoute: React.FC = () => {
               </label>
             </div>
             <p className="cs-text-supporting">
-              <button type="button" disabled={!activeWorkspace || !quietHoursStart || !quietHoursEnd}
+              <button type="button" className="cs-btn cs-btn-secondary" disabled={!activeWorkspace || !quietHoursStart || !quietHoursEnd}
                 onClick={async () => {
                   if (!activeWorkspace) return;
                   clearFeedback();

@@ -1,3 +1,4 @@
+import { MetricIcon } from '../components/MetricIcon';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ACTIVITY_TYPE_LABELS,
@@ -361,7 +362,18 @@ export const CheckInRoute: React.FC = () => {
     refreshWorkspaceBundle,
     setHasUnsavedDraft,
     vaultLockVersion,
+    target,
   } = useCrewSignal();
+
+  const jumpToMetric = (metricId: string) => {
+    const group = document.getElementById('entry-' + metricId);
+    group?.scrollIntoView({ block: 'center' });
+    group?.focus({ preventScroll: true });
+  };
+
+  useEffect(() => {
+    if (target) jumpToMetric(target);
+  }, [target]);
 
   const [formState, setFormState] = useState<FormState>(createInitialFormState);
   const [draftId, setDraftId] = useState<string>(() => makeId('draft'));
@@ -832,20 +844,28 @@ export const CheckInRoute: React.FC = () => {
     }
   }, [activeWorkspace, checkInService, clock, draftId, formState, operationId, refreshWorkspaceBundle]);
 
+  useEffect(() => {
+    if (receiptMessage || errors.length) {
+      document.querySelector('.cs-checkin-route .cs-alert')?.scrollIntoView({ block: 'center' });
+    }
+  }, [receiptMessage, errors]);
+
   return (
     <section className="cs-route cs-checkin-route" aria-labelledby="checkin-heading">
       <header className="cs-route-header cs-card">
         <div>
           <h1 id="checkin-heading" className="cs-heading-1">
-            Health Check-in
+            Health check-in
           </h1>
           <p className="cs-text-supporting">
-            Record any subset of the 12 indicators. {autosaveNote}.
+            Enter one or more readings. Leave anything else blank.
           </p>
         </div>
-        <span className="cs-badge cs-badge-neutral">
-          Operation: {operationId.slice(0, 12)}
-        </span>
+        <select className="cs-input cs-jump" aria-label="Jump to indicator" value=""
+          onChange={event => jumpToMetric(event.target.value)}>
+          <option value="" disabled>Jump to indicator</option>
+          {METRIC_ORDER.map(id => <option key={id} value={id}>{METRIC_DEFINITIONS[id].name}</option>)}
+        </select>
       </header>
 
       {errors.length > 0 && (
@@ -883,9 +903,11 @@ export const CheckInRoute: React.FC = () => {
           const warning = warningsByMetric[metricId];
 
           return (
-            <fieldset key={metricId} className="cs-card cs-metric-fieldset">
-              <legend className="cs-fieldset-legend">
-                <span>{def.name}</span>
+            <fieldset key={metricId} id={'entry-' + metricId} tabIndex={-1}
+              className="cs-card cs-metric-fieldset">
+              <legend className="cs-sr-only">{def.name}</legend>
+              <div className="cs-entry-header">
+                <h2><MetricIcon id={metricId} />{def.name}</h2>
                 <button
                   type="button"
                   className={`cs-btn cs-btn-sm cs-touch-target ${
@@ -896,9 +918,9 @@ export const CheckInRoute: React.FC = () => {
                   onClick={() => toggleSkip(metricId)}
                 >
                   <SkipForward size={14} aria-hidden="true" />
-                  <span>{entry.skipped ? 'Skipped' : 'Skip'}</span>
+                  <span>{entry.skipped ? 'Undo skip' : 'Skip'}</span>
                 </button>
-              </legend>
+              </div>
 
               {entry.skipped ? (
                 <div className="cs-skip-panel">
@@ -1228,16 +1250,17 @@ export const CheckInRoute: React.FC = () => {
                     </label>
                   )}
 
-                  <label className="cs-field">
-                    <span className="cs-label">Note (optional, private)</span>
+                  <details className="cs-note" open={!!entry.note || undefined}>
+                    <summary>{entry.note ? 'Private note' : 'Add a private note'}</summary>
                     <input
                       type="text"
+                      aria-label={'Private note for ' + def.shortLabel}
                       className="cs-input"
                       value={entry.note}
-                      placeholder="Optional context note"
+                      placeholder="Optional context"
                       onChange={(e) => updateEntry(metricId, { note: e.target.value })}
                     />
-                  </label>
+                  </details>
 
                   {warning && (
                     <p className="cs-inline-warning" role="status">

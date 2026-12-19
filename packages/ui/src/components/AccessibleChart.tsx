@@ -163,7 +163,7 @@ export function AccessibleChart({
       </div>
 
       {points.length === 0 ? (
-        <p className="cs-muted">No numeric observations recorded for this indicator yet.</p>
+        <p className="cs-muted">Log a reading in Check-in to start this trend.</p>
       ) : viewMode === 'chart' && geometry ? (
         <div className="cs-chart-svg-wrap">
           <svg

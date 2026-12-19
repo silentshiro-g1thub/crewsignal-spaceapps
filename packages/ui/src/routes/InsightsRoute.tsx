@@ -143,10 +143,10 @@ export const InsightsRoute: React.FC = () => {
       <header className="cs-route-header cs-card">
         <div>
           <h1 id="insights-heading" className="cs-heading-1">
-            Insights & Guidance
+            Insights & guidance
           </h1>
           <p className="cs-text-supporting">
-            Explainable personal comparisons backed by offline reference summaries.
+            See how your readings compare with your personal baseline.
           </p>
         </div>
         <button
@@ -155,7 +155,7 @@ export const InsightsRoute: React.FC = () => {
           onClick={handleRecheck}
         >
           <RefreshCw size={15} aria-hidden="true" />
-          <span>Recheck All</span>
+          <span>Recheck all</span>
         </button>
       </header>
 
@@ -188,7 +188,7 @@ export const InsightsRoute: React.FC = () => {
 
       <section aria-labelledby="active-guidance-heading">
         <h2 id="active-guidance-heading" className="cs-heading-2">
-          Active Guidance ({guidanceResult.items.length})
+          Active guidance ({guidanceResult.items.length})
         </h2>
 
         {guidanceResult.items.length === 0 ? (
@@ -289,13 +289,13 @@ export const InsightsRoute: React.FC = () => {
         )}
       </section>
 
-      <section className="cs-card" aria-labelledby="suppressed-heading">
-        <div className="cs-section-header">
-          <h2 id="suppressed-heading" className="cs-heading-2">
+      <details className="cs-card" aria-labelledby="suppressed-heading">
+        <summary>
+          <span id="suppressed-heading" className="cs-heading-2">
             <AlertCircle size={16} aria-hidden="true" />
-            <span>Suppressed Rules ({guidanceResult.suppressed.length})</span>
-          </h2>
-        </div>
+            <span>Inactive rules ({guidanceResult.suppressed.length})</span>
+          </span>
+        </summary>
 
         {guidanceResult.suppressed.length === 0 ? (
           <p className="cs-text-supporting">No rules are currently suppressed.</p>
@@ -314,7 +314,7 @@ export const InsightsRoute: React.FC = () => {
             ))}
           </ul>
         )}
-      </section>
+      </details>
     </section>
   );
 };

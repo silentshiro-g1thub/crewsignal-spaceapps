@@ -6,7 +6,7 @@ function crewSignalServiceWorkerPlugin(): Plugin {
     name: 'crewsignal-service-worker',
     apply: 'build',
     generateBundle(_options, bundle) {
-      const precachePaths = new Set<string>(['./', './index.html']);
+      const precachePaths = new Set<string>(['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png']);
       for (const fileName of Object.keys(bundle)) {
         if (fileName === 'sw.js' || fileName.endsWith('.map')) continue;
         precachePaths.add(`./${fileName.replace(/^\.\//, '')}`);

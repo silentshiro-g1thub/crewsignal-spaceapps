@@ -1,20 +1,22 @@
 <div align="center">
 
+<img src="web/public/icon-192.png" width="88" alt="" />
+
 # CrewSignal
 
 **A local-first health journal for everyday and spaceflight use. Zero account required. Explainable guidance backed by cited sources.**
 
 <p>
   <a href="https://silentshiro-g1thub.github.io/crewsignal-spaceapps/">
-    <img src="https://img.shields.io/badge/Try_Live_Demo-Isolated_Synthetic_Profile-16A34A?style=for-the-badge&logo=rocket&logoColor=white" alt="Try Live Demo with Isolated Synthetic Profile" />
+    <img src="https://img.shields.io/badge/Try_Live_Demo-Isolated_Synthetic_Profile-67448D?style=for-the-badge&logo=rocket&logoColor=white" alt="Try Live Demo with Isolated Synthetic Profile" />
   </a>
 </p>
 
 <p>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-2563EB?style=flat-square" alt="License: Apache-2.0" /></a>
-  <a href="#downloads"><img src="https://img.shields.io/badge/Platform-Web%20%7C%20Windows%20%7C%20macOS%20%7C%20Linux-475569?style=flat-square" alt="Platforms: Web, Windows, macOS, Linux" /></a>
-  <a href="docs/DESIGN.md"><img src="https://img.shields.io/badge/Accessibility-WCAG_2.2_AA_Target_(Pending_Audit)-0F766E?style=flat-square" alt="Accessibility: WCAG 2.2 AA Target (Pending Full Audit)" /></a>
-  <a href="docs/PRIVACY.md"><img src="https://img.shields.io/badge/Privacy-Local--First-0369A1?style=flat-square" alt="Privacy: Local-First" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-634684?style=flat-square" alt="License: Apache-2.0" /></a>
+  <a href="#downloads"><img src="https://img.shields.io/badge/Platform-Web%20%7C%20Windows%20%7C%20macOS%20%7C%20Linux-403362?style=flat-square" alt="Platforms: Web, Windows, macOS, Linux" /></a>
+  <a href="docs/DESIGN.md"><img src="https://img.shields.io/badge/Accessibility-WCAG_2.2_AA_Target_(Pending_Audit)-795284?style=flat-square" alt="Accessibility: WCAG 2.2 AA Target (Pending Full Audit)" /></a>
+  <a href="docs/PRIVACY.md"><img src="https://img.shields.io/badge/Privacy-Local--First-533E7E?style=flat-square" alt="Privacy: Local-First" /></a>
 </p>
 
 <p>
