@@ -110,7 +110,7 @@ button, input::file-selector-button {
   background: var(--accent-surface);
   color: var(--accent);
   border: 1px solid transparent;
-  transition: background var(--transition-fast), transform var(--transition-fast);
+  transition: transform var(--transition-fast);
 }
 button:disabled { opacity: .6; cursor: default; }
 button:enabled:hover, summary:hover { background-color: var(--surface-hover); }
@@ -163,7 +163,6 @@ select.cs-jump { width: auto; }
 .cs-brand-mark { font-size: 1.27rem; font-weight: 660; letter-spacing: -.045em; }
 .cs-nav-list, .cs-chip-list, .cs-plain-list, .cs-obs-list { list-style: none; padding: 0; }
 .cs-nav-list { gap: 2px; }
-.cs-nav-list button { transition: transform var(--transition-fast); }
 .cs-nav-link { background: transparent; color: var(--text-secondary); padding: 10px 14px; }
 .cs-nav-link[aria-current=page] { background: var(--surface-elevated); color: var(--text-primary); }
 .cs-topbar-controls { gap: 2px; }
@@ -270,6 +269,17 @@ select.cs-jump { width: auto; }
 .cs-sticky-action-bar button { flex-shrink: 0; }
 .cs-tablist { gap: 6px; }
 .cs-tablist button { flex: 1 1 auto; }
+.cs-tablist [aria-selected=true], .cs-nav-link[aria-current=page] { font-weight: 720; }
+.cs-plain-list .cs-checkbox-row { align-self: center; }
+.cs-insights-route summary .cs-heading-2 { display: inline-flex; vertical-align: middle; }
+.cs-heading-2 > svg { flex-shrink: 0; }
+.cs-tablist + .cs-alert { margin-block: -4px; }
+@media (max-width: 420px) {
+  .cs-tablist { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cs-tablist button { padding-inline: 8px; }
+  .cs-tablist button:last-child { grid-column: 1 / -1; }
+}
+
 .cs-plain-list > li, .cs-obs-row { padding-block: 14px; }
 .cs-plain-list > li + li, .cs-obs-row + .cs-obs-row { border-top: 1px solid var(--border); }
 .cs-obs-main { justify-content: space-between; }
@@ -511,19 +521,8 @@ select.cs-jump { width: auto; }
 
 /* Toast live region */
 .cs-toast-region {
-  position: fixed;
-  right: var(--space-3);
-  bottom: calc(var(--nav-bottom-height) + env(safe-area-inset-bottom, 0) + var(--space-3));
-  z-index: 80;
-  max-width: min(420px, calc(100vw - 2 * var(--space-3)));
-  pointer-events: none;
-}
-
-@media (min-width: 901px) {
-  .cs-toast-region {
-    bottom: var(--space-4);
-    right: var(--space-4);
-  }
+  width: min(92%, 1152px);
+  margin: 0 auto;
 }
 
 .cs-toast {

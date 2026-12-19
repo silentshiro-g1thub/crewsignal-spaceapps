@@ -14,14 +14,14 @@ export { InsightsRoute } from './InsightsRoute';
 export { MoreRoute } from './MoreRoute';
 
 export const CrewSignalApp: React.FC = () => {
-  const { route, activeWorkspace, vaultLockVersion, target } = useCrewSignal();
+  const { route, activeWorkspace, vaultLockVersion } = useCrewSignal();
 
   let content: React.ReactNode = null;
   if (route === 'today') content = React.createElement(TodayRoute);
   else if (route === 'check_in') content = React.createElement(CheckInRoute);
-  else if (route === 'trends') content = React.createElement(TrendsRoute);
+  else if (route === 'trends') content = React.createElement(TrendsRoute, { key: [activeWorkspace?.workspaceId, vaultLockVersion].join("/") });
   else if (route === 'insights') content = React.createElement(InsightsRoute);
-  else if (route === 'more') content = React.createElement(MoreRoute, { key: [activeWorkspace?.workspaceId, vaultLockVersion, target].join("/") });
+  else if (route === 'more') content = React.createElement(MoreRoute, { key: [activeWorkspace?.workspaceId, vaultLockVersion].join("/") });
 
   return React.createElement(AppShell, null, content);
 };

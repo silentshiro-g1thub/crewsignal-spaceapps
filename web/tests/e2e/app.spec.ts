@@ -20,12 +20,20 @@ test.describe('CrewSignal web app', () => {
       await page.waitForLoadState('domcontentloaded');
       await expect(page.locator('#root')).not.toBeEmpty();
 
-      const overflow = await page.evaluate(() => ({
-        scrollWidth: document.documentElement.scrollWidth,
-        clientWidth: document.documentElement.clientWidth,
-      }));
-
-      expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth);
+      const nav = page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button');
+      const tabs = page.getByRole('tab');
+      for (let index = 0; index < 9; index++) {
+        if (index < 5) await nav.nth(index).click();
+        else await tabs.nth(index - 4).click();
+        const overflow = await page.evaluate(() =>
+          document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        );
+        expect(overflow).toBeLessThanOrEqual(0);
+      }
+      await tabs.last().press('ArrowLeft');
+      await expect(tabs.nth(3)).toBeFocused();
+      await page.locator('.cs-body-grid .cs-card button').first().click();
+      await expect(page.getByRole('heading', { name: 'Trends & history' })).toBeVisible();
     });
   }
 

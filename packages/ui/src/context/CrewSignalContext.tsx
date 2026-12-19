@@ -58,8 +58,8 @@ export interface CrewSignalContextValue {
   // Navigation & UI state
   route: CrewSignalRoute;
   setRoute: (route: CrewSignalRoute) => void;
-  navigate: (route: CrewSignalRoute, target?: MetricId | 'settings' | 'interchange') => void;
-  target?: MetricId | 'settings' | 'interchange';
+  navigate: (route: CrewSignalRoute, target?: MetricId | 'settings' | 'interchange' | 'reports' | 'body' | 'sources') => void;
+  target?: MetricId | 'settings' | 'interchange' | 'reports' | 'body' | 'sources';
   theme: CrewSignalTheme;
   setTheme: (theme: CrewSignalTheme) => void;
   toggleTheme: () => void;

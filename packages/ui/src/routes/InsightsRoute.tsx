@@ -135,7 +135,7 @@ export const InsightsRoute: React.FC = () => {
   };
 
   const handlePrepareReport = () => {
-    navigate('more');
+    navigate('more', 'reports');
   };
 
   return (

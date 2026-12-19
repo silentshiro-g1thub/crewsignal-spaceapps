@@ -118,6 +118,8 @@ export const MoreRoute: React.FC = () => {
     selectWorkspace: switchWorkspace,
     refreshVaultStatus,
     target,
+    navigate,
+    setSelectedMetricId,
     unlockVault: contextUnlockVault,
     lockVault,
   } = useCrewSignal();
@@ -138,13 +140,13 @@ export const MoreRoute: React.FC = () => {
     }
   };
 
-  const [activeTab, setActiveTab] = useState<MoreTabId>(
-    target === 'settings' || target === 'interchange'
-      ? target
-      : vaultStatus.configured && !vaultStatus.unlocked ? 'settings' : 'interchange',
-  );
+  const activeTab = MORE_TABS.find(tab => tab.id === target)?.id ??
+    (vaultStatus.configured && !vaultStatus.unlocked ? 'settings' : 'interchange');
   const [notice, setNotice] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  React.useEffect(() => {
+    if (errorMsg) document.querySelector('.cs-more-route [role="alert"]')?.scrollIntoView({ block: 'center' });
+  }, [errorMsg]);
 
   // Import & export state
   const [csvText, setCsvText] = useState<string>('');
@@ -205,7 +207,11 @@ export const MoreRoute: React.FC = () => {
   const handleToggleRoutine = async (metricId: MetricId, enabled: boolean, intervalHours: number) => {
     clearFeedback();
     if (!activeWorkspace) return;
-    const validHours = Number.isFinite(intervalHours) && intervalHours > 0 ? intervalHours : 24;
+    if (enabled && (!Number.isInteger(intervalHours) || intervalHours < 1 || intervalHours > 720)) {
+      setErrorMsg('Enter a whole number of hours between 1 and 720.');
+      return;
+    }
+    const validHours = enabled ? intervalHours : scheduleDraftByMetric[metricId]?.intervalHours ?? 24;
     try {
       await workspaceService.upsertSchedule(activeWorkspace.workspaceId, {
         metricId,
@@ -613,20 +619,36 @@ export const MoreRoute: React.FC = () => {
       </header>
 
       <div className="cs-tablist" role="tablist" aria-label="More sections">
-        {MORE_TABS.map((tab) => {
+        {MORE_TABS.map((tab, index) => {
           const selected = activeTab === tab.id;
           return (
             <button
               key={tab.id}
               type="button"
               role="tab"
+              id={'tab-' + tab.id}
               aria-selected={selected}
+              aria-controls={selected ? 'tools-panel' : undefined}
+              tabIndex={selected ? 0 : -1}
+              onKeyDown={(event) => {
+                const count = MORE_TABS.length;
+                const next = {
+                  Home: 0, End: count - 1,
+                  ArrowRight: (index + 1) % count,
+                  ArrowLeft: (index + count - 1) % count,
+                }[event.key];
+                if (next === undefined) return;
+                event.preventDefault();
+                const button = document.getElementById('tab-' + MORE_TABS[next]?.id);
+                button?.focus();
+                button?.click();
+              }}
               className={`cs-btn cs-touch-target ${
                 selected ? 'cs-btn-primary' : 'cs-btn-secondary'
               }`}
               onClick={() => {
                 clearFeedback();
-                setActiveTab(tab.id);
+                navigate('more', tab.id);
               }}
             >
               {tab.label}
@@ -649,7 +671,7 @@ export const MoreRoute: React.FC = () => {
       )}
 
       {activeTab === 'interchange' && (
-        <div className="cs-stack" role="tabpanel" aria-label="Import and Export">
+        <div className="cs-stack" role="tabpanel" id="tools-panel" aria-labelledby={'tab-' + activeTab} tabIndex={0}>
           {isDemoOnly && (
             <div className="cs-alert cs-alert-warning" role="status">
               <ShieldAlert size={16} aria-hidden="true" />
@@ -744,6 +766,11 @@ export const MoreRoute: React.FC = () => {
                 {csvRecon && (
                   <div className="cs-stack">
                     <p className="cs-text-supporting">{csvRecon.summaryLine}</p>
+                    {csvRecon.rows.filter(row => row.classification === 'rejected').map(row => (
+                      <p key={row.rowIndex} className="cs-text-supporting">
+                        Row {row.rowIndex}: {row.reason}
+                      </p>
+                    ))}
                     {csvRecon.rows
                       .filter((r) => r.classification === 'conflict')
                       .map((r) => (
@@ -889,7 +916,7 @@ export const MoreRoute: React.FC = () => {
       )}
 
       {activeTab === 'reports' && (
-        <section className="cs-card" role="tabpanel" aria-label="Reports">
+        <section className="cs-card" role="tabpanel" id="tools-panel" aria-labelledby={'tab-' + activeTab} tabIndex={0}>
           <h2 className="cs-heading-2">Privacy-checked Report Builder</h2>
           <p className="cs-text-supporting">
             Mood readings, fatigue notes, and private notes are excluded by default.
@@ -967,7 +994,7 @@ export const MoreRoute: React.FC = () => {
       )}
 
       {activeTab === 'sources' && (
-        <div className="cs-stack" role="tabpanel" aria-label="Offline Sources">
+        <div className="cs-stack" role="tabpanel" id="tools-panel" aria-labelledby={'tab-' + activeTab} tabIndex={0}>
           <section className="cs-card">
             <h2 className="cs-heading-2">
               <BookOpen size={16} aria-hidden="true" />
@@ -1041,13 +1068,16 @@ export const MoreRoute: React.FC = () => {
       )}
 
       {activeTab === 'body' && (
-        <div role="tabpanel" aria-label="Body explorer">
-          <BodyExplorerPanel observations={observations} />
+        <div role="tabpanel" id="tools-panel" aria-labelledby={'tab-' + activeTab} tabIndex={0}>
+          <BodyExplorerPanel observations={observations} onSelectMetric={(metricId) => {
+            setSelectedMetricId(metricId);
+            navigate('trends');
+          }} />
         </div>
       )}
 
       {activeTab === 'settings' && (
-        <div className="cs-stack" role="tabpanel" aria-label="Settings and Vault">
+        <div className="cs-stack" role="tabpanel" id="tools-panel" aria-labelledby={'tab-' + activeTab} tabIndex={0}>
           <section className="cs-card">
             <h2 className="cs-heading-2">
               <Settings size={16} aria-hidden="true" />
@@ -1304,6 +1334,7 @@ export const MoreRoute: React.FC = () => {
                         type="number"
                         min={1}
                         max={720}
+                        aria-label={def.shortLabel + ' interval in hours'}
                         className="cs-input"
                         value={intervalHours}
                         onChange={(e) => {

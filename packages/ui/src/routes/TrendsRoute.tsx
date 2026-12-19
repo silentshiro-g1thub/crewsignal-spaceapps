@@ -11,6 +11,7 @@ import {
   type EnteredObservationValue,
   type MetricId,
   type Observation,
+  getObservationSortTimestampMs,
 } from '@crewsignal/shared';
 
 const DEFAULT_DISPLAY_UNITS: AppPreferences['displayUnits'] = {
@@ -62,7 +63,7 @@ export const TrendsRoute: React.FC = () => {
     const active = getActiveObservations(bundle?.observations ?? []);
     return active
       .filter((obs) => obs.metricId === selectedMetric)
-      .sort((a, b) => a.recordedAtUtc.localeCompare(b.recordedAtUtc));
+      .sort((a, b) => getObservationSortTimestampMs(a) - getObservationSortTimestampMs(b));
   }, [bundle?.observations, selectedMetric]);
 
   const activeReference = useMemo(() => {
@@ -295,7 +296,7 @@ export const TrendsRoute: React.FC = () => {
                       <strong>{formatObservationDisplay(obs, DEFAULT_DISPLAY_UNITS).primaryText}</strong>
                       <span className="cs-text-supporting cs-obs-meta">
                         {' '}
-                        {obs.recordedAtUtc.slice(0, 16).replace('T', ' ')} UTC
+                        {(obs.timing.kind === 'instant' ? obs.timing.observedAtUtc : obs.timing.windowEndUtc ?? obs.timing.reportedAtUtc).slice(0, 16).replace('T', ' ')} UTC
                       </span>
                       {obs.correctionHistory.length > 0 && (
                         <span className="cs-badge cs-badge-neutral">

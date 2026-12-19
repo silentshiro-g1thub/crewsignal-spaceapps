@@ -67,6 +67,7 @@ export function AppShell({ children, detailPane }: AppShellProps) {
 
   useLayoutEffect(() => {
     window.scrollTo(0, 0);
+    document.getElementById('main-content')?.focus({ preventScroll: true });
   }, [route]);
 
   const workspaceKind: WorkspaceKind = activeWorkspace?.kind ?? 'everyday';
@@ -192,7 +193,7 @@ export function AppShell({ children, detailPane }: AppShellProps) {
         </div>
       </header>
 
-      <div className="cs-storage">
+      <div className="cs-storage" role="region" aria-label="Local storage">
         <span className={`cs-chip ${storageTone}`} title={storageHealth?.message}>
           <Database size={14} aria-hidden="true" />
           <span>{storageLabel}</span>
@@ -206,6 +207,27 @@ export function AppShell({ children, detailPane }: AppShellProps) {
           </div>
         )}
       </div>
+      <div
+        className="cs-toast-region"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+      >
+        {toast ? (
+          <div className={`cs-toast cs-toast--${toast.tone}`}>
+            <span>{toast.message}</span>
+            <button
+              type="button"
+              className="cs-icon-btn"
+              onClick={dismissToast}
+              aria-label="Dismiss notification"
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
+          </div>
+        ) : null}
+      </div>
+
       {stagedUpdateAvailable ? (
         hasUnsavedDraft ? (
           <div className="cs-banner cs-banner--warn" role="status">
@@ -255,26 +277,6 @@ export function AppShell({ children, detailPane }: AppShellProps) {
         ) : null}
       </div>
 
-      <div
-        className="cs-toast-region"
-        role="status"
-        aria-live="polite"
-        aria-atomic="true"
-      >
-        {toast ? (
-          <div className={`cs-toast cs-toast--${toast.tone}`}>
-            <span>{toast.message}</span>
-            <button
-              type="button"
-              className="cs-icon-btn"
-              onClick={dismissToast}
-              aria-label="Dismiss notification"
-            >
-              <X size={16} aria-hidden="true" />
-            </button>
-          </div>
-        ) : null}
-      </div>
     </div>
   );
 }

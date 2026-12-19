@@ -8,6 +8,7 @@ import {
   type BodySystemId,
   type MetricId,
   type Observation,
+  getObservationSortTimestampMs,
 } from '@crewsignal/shared';
 
 export interface BodyExplorerPanelProps {
@@ -66,7 +67,7 @@ export function BodyExplorerPanel({
     const map = new Map<MetricId, Observation>();
     for (const obs of observations) {
       const existing = map.get(obs.metricId);
-      if (!existing || obs.recordedAtUtc > existing.recordedAtUtc) {
+      if (!existing || getObservationSortTimestampMs(obs) > getObservationSortTimestampMs(existing)) {
         map.set(obs.metricId, obs);
       }
     }

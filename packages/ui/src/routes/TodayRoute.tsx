@@ -13,6 +13,7 @@ import {
   type MetricId,
   type Observation,
   type PersonalReference,
+  getObservationSortTimestampMs,
 } from '@crewsignal/shared';
 
 const DEFAULT_DISPLAY_UNITS: AppPreferences['displayUnits'] = {
@@ -31,7 +32,7 @@ function getLatestObservationByMetric(
   const latest: Partial<Record<MetricId, Observation>> = {};
   for (const obs of observations) {
     const existing = latest[obs.metricId];
-    if (!existing || obs.recordedAtUtc.localeCompare(existing.recordedAtUtc) > 0) {
+    if (!existing || getObservationSortTimestampMs(obs) > getObservationSortTimestampMs(existing)) {
       latest[obs.metricId] = obs;
     }
   }
