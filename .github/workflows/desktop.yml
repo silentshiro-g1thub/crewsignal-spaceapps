@@ -39,12 +39,12 @@ jobs:
             config: src-tauri/tauri.offline.conf.json
             artifact_glob: desktop/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe
           - name: macos-arm64
-            os: macos-14
+            os: macos-latest
             target: aarch64-apple-darwin
             config: src-tauri/tauri.macos.conf.json
             artifact_glob: desktop/src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
           - name: macos-x64
-            os: macos-14
+            os: macos-latest
             target: x86_64-apple-darwin
             config: src-tauri/tauri.macos.conf.json
             artifact_glob: desktop/src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*.dmg
@@ -154,12 +154,12 @@ jobs:
             config: src-tauri/tauri.offline.conf.json
             artifact_glob: desktop/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe
           - name: macos-arm64
-            os: macos-14
+            os: macos-latest
             target: aarch64-apple-darwin
             config: src-tauri/tauri.macos.conf.json
             artifact_glob: desktop/src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
           - name: macos-x64
-            os: macos-14
+            os: macos-latest
             target: x86_64-apple-darwin
             config: src-tauri/tauri.macos.conf.json
             artifact_glob: desktop/src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*.dmg
