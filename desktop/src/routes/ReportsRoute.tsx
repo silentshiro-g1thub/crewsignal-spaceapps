@@ -22,7 +22,7 @@ import {
   type CsvReconciliationPreview,
   type MetricId,
   type ProfileConfig,
-} from "../shared/src";
+} from "@crewsignal/shared";
 import {
   desktopBridge,
   type ConflictReplacementPayload,
@@ -37,7 +37,7 @@ import { useTabList } from "../components/useTabList";
 import { useApp } from "../state/AppContext";
 import { normalizeAppPreferences } from "../state/preferences";
 import { exportDraftRecoveryFile, isUnretainedDraft } from "../state/draftRecoveryExport";
-import type { CheckInDraft } from "../shared/src";
+import type { CheckInDraft } from "@crewsignal/shared";
 
 type ReportTab = "report" | "backup" | "csv";
 

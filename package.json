@@ -2,19 +2,26 @@
   "name": "crewsignal",
   "private": true,
   "engines": {
-    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
+    "node": ">=22.22.0",
+    "pnpm": ">=10.0.0"
   },
+  "packageManager": "pnpm@12.21.0",
   "scripts": {
-    "setup": "npm ci --prefix shared && npm ci --prefix desktop && npm ci --prefix mobile",
-    "setup:windows": "npm ci --prefix desktop",
-    "dev": "npm --prefix desktop run dev --",
-    "dev:desktop": "npm --prefix desktop run dev --",
-    "dev:windows": "npm --prefix desktop run tauri:dev -- -- --locked",
-    "dev:mobile": "npm --prefix mobile start --",
-    "typecheck": "npm --prefix shared run typecheck && npm --prefix desktop run typecheck && npm --prefix mobile run typecheck",
-    "test": "npm --prefix shared test && npm --prefix desktop test && npm --prefix mobile test",
-    "build": "npm --prefix desktop run build",
-    "build:windows": "npm --prefix desktop run tauri:build -- -- --locked",
-    "export:android": "npm --prefix mobile run export --"
+    "setup": "pnpm install --frozen-lockfile",
+    "setup:desktop": "pnpm install --frozen-lockfile --filter @crewsignal/desktop...",
+    "setup:windows": "pnpm install --frozen-lockfile --filter @crewsignal/desktop...",
+    "dev": "pnpm --filter @crewsignal/desktop run dev",
+    "dev:web": "pnpm --filter @crewsignal/web run dev",
+    "dev:desktop": "pnpm --filter @crewsignal/desktop run dev",
+    "dev:windows": "pnpm --filter @crewsignal/desktop run tauri:dev -- --locked",
+    "build": "pnpm --filter @crewsignal/desktop run build",
+    "build:web": "pnpm --filter @crewsignal/web run build",
+    "build:windows": "pnpm --filter @crewsignal/desktop run tauri:build -- --locked",
+    "package:desktop": "pnpm --filter @crewsignal/desktop run tauri:build -- --locked",
+    "typecheck": "pnpm --filter @crewsignal/shared run typecheck && pnpm --filter @crewsignal/application run typecheck && pnpm --filter @crewsignal/ui run typecheck && pnpm --filter @crewsignal/web run typecheck && pnpm --filter @crewsignal/desktop run typecheck",
+    "test": "pnpm --filter @crewsignal/shared run test && pnpm --filter @crewsignal/application run test && pnpm --filter @crewsignal/web run test && pnpm --filter @crewsignal/desktop run test",
+    "test:migrations": "pnpm --filter @crewsignal/shared run test v1-interchange-and-migrations",
+    "test:e2e": "pnpm --filter @crewsignal/web run test:e2e",
+    "check": "pnpm run typecheck && pnpm run test && node scripts/verify-clean-source.mjs"
   }
 }

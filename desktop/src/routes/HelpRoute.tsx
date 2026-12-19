@@ -3,7 +3,7 @@ import { ExternalLink, HardDrive } from "lucide-react";
 import {
   describeMissionContact, EVIDENCE_LIST, GETTING_STARTED_INTRO, GETTING_STARTED_PERSONAL,
   GETTING_STARTED_STEPS, GETTING_STARTED_STORAGE, resolveHelpContent,
-} from "../shared/src";
+} from "@crewsignal/shared";
 import { ReadingStatusLegend } from "../components/ReadingStatusBadge";
 import { desktopBridge } from "../bridge/desktopBridge";
 import { useApp } from "../state/AppContext";

@@ -10,7 +10,7 @@ import {
   type MetricId,
   type Observation,
   type PersonalReference,
-} from "../shared/src";
+} from "@crewsignal/shared";
 
 interface TrendChartProps {
   metricId: MetricId;
@@ -79,6 +79,24 @@ export function TrendChart({
         primaryValue: obs.canonical.score,
         secondaryValue: null,
         labelText: `${obs.canonical.score} / 5 (${getMoodLabel(obs.canonical.score)})`,
+      };
+    }
+    if (obs.canonical.kind === "fatigue_ordinal") {
+      return {
+        day,
+        obs,
+        primaryValue: obs.canonical.score,
+        secondaryValue: null,
+        labelText: `${obs.canonical.score} / 5 (${obs.canonical.label})`,
+      };
+    }
+    if (obs.canonical.kind === "physical_activity") {
+      return {
+        day,
+        obs,
+        primaryValue: obs.canonical.minutes,
+        secondaryValue: null,
+        labelText: formatted.primaryText,
       };
     }
     // scalar

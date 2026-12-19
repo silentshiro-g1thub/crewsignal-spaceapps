@@ -1,0 +1,141 @@
+{
+  "format": "v0.2-windows",
+  "platform": "windows",
+  "appVersion": "0.2.0",
+  "exportedAtUtc": "2026-10-20T12:00:00Z",
+  "profiles": [
+    {
+      "profileId": "win-v02-personal-01",
+      "label": "Synthetic Specialist Beta",
+      "mode": "personal",
+      "timezone": "America/New_York",
+      "missionName": "Habitat Eval 02",
+      "missionEpochUtc": "2026-10-01T00:00:00Z",
+      "clockVersion": 2,
+      "createdAtUtc": "2026-10-01T00:00:00Z",
+      "updatedAtUtc": "2026-10-20T11:45:00Z"
+    },
+    {
+      "profileId": "win-v02-demo-01",
+      "label": "Synthetic Demo Sandbox",
+      "mode": "demo",
+      "timezone": "UTC",
+      "missionName": "SIM-DEMO",
+      "missionEpochUtc": "2026-10-01T00:00:00Z",
+      "clockVersion": 1,
+      "createdAtUtc": "2026-10-01T00:00:00Z",
+      "updatedAtUtc": "2026-10-19T12:00:00Z"
+    }
+  ],
+  "preferences": {
+    "appearance": "system",
+    "displayUnits": {
+      "blood_glucose": "mmol/L",
+      "body_temperature": "C"
+    }
+  },
+  "observations": [
+    {
+      "observationId": "v02-obs-glu-01",
+      "profileId": "win-v02-personal-01",
+      "metricId": "blood_glucose",
+      "value": 5.4,
+      "unit": "mmol/L",
+      "timestampUtc": "2026-10-19T06:30:00Z",
+      "missionDay": 19,
+      "provenance": "manual",
+      "quality": "valid",
+      "note": "Synthetic fasting sample",
+      "correctionIds": ["v02-corr-01"]
+    },
+    {
+      "observationId": "v02-obs-spo2-01",
+      "profileId": "win-v02-personal-01",
+      "metricId": "oxygen_saturation",
+      "value": 98,
+      "unit": "%",
+      "timestampUtc": "2026-10-19T06:35:00Z",
+      "missionDay": 19,
+      "provenance": "manual",
+      "quality": "valid",
+      "note": null
+    },
+    {
+      "observationId": "v02-obs-demo-hr-01",
+      "profileId": "win-v02-demo-01",
+      "metricId": "heart_rate",
+      "value": 72,
+      "unit": "bpm",
+      "timestampUtc": "2026-10-19T07:00:00Z",
+      "missionDay": 19,
+      "provenance": "self_report",
+      "quality": "valid",
+      "note": "Demo sandbox entry"
+    }
+  ],
+  "drafts": [
+    {
+      "draftId": "v02-draft-sleep-01",
+      "profileId": "win-v02-personal-01",
+      "metricId": "sleep",
+      "stage": "review",
+      "updatedAtUtc": "2026-10-20T06:50:00Z"
+    }
+  ],
+  "corrections": [
+    {
+      "correctionId": "v02-corr-01",
+      "observationId": "v02-obs-glu-01",
+      "profileId": "win-v02-personal-01",
+      "correctedAtUtc": "2026-10-19T07:05:00Z",
+      "reason": "Verified decimal precision"
+    }
+  ],
+  "clockHistory": [
+    {
+      "clockVersion": 1,
+      "profileId": "win-v02-personal-01",
+      "changedAtUtc": "2026-10-01T00:00:00Z",
+      "nextEpochUtc": "2026-10-01T00:00:00Z",
+      "timezone": "UTC",
+      "reason": "Initial epoch"
+    },
+    {
+      "clockVersion": 2,
+      "profileId": "win-v02-personal-01",
+      "changedAtUtc": "2026-10-10T00:00:00Z",
+      "previousEpochUtc": "2026-10-01T00:00:00Z",
+      "nextEpochUtc": "2026-10-01T00:00:00Z",
+      "timezone": "America/New_York",
+      "reason": "Display timezone switched to local crew time"
+    }
+  ],
+  "references": [
+    {
+      "referenceId": "v02-ref-glu-01",
+      "profileId": "win-v02-personal-01",
+      "metricId": "blood_glucose",
+      "version": 2,
+      "status": "active",
+      "createdAtUtc": "2026-10-12T00:00:00Z"
+    }
+  ],
+  "schedules": [
+    {
+      "scheduleId": "v02-sched-glu-01",
+      "profileId": "win-v02-personal-01",
+      "metricId": "blood_glucose",
+      "cadence": "daily",
+      "enabled": true
+    }
+  ],
+  "insights": [
+    {
+      "insightId": "v02-ins-01",
+      "profileId": "win-v02-personal-01",
+      "metricId": "blood_glucose",
+      "createdAtUtc": "2026-10-19T08:00:00Z",
+      "summary": "Synthetic v0.2 historical glucose review"
+    }
+  ]
+}

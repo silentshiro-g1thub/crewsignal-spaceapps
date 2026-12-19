@@ -11,7 +11,7 @@ import {
   buildBackupBundle,
   validateBackupImport,
   type BackupBundle,
-} from "../../src/shared/src";
+} from "@crewsignal/shared";
 import {
   buildDemoSeedInput,
   desktopBridge,

@@ -6,12 +6,12 @@ import {
   BODY_SYSTEM_DEFINITIONS,
   type BodyModelView,
   type BodySystemId,
-} from "../../src/shared/src";
+} from "@crewsignal/shared";
 import { BodyExplorerVisual } from "../../src/components/BodyExplorerVisual";
 import type { BodyModelSceneLoader } from "../../src/components/bodyModel/BodyModelView";
 import type { BodyModelSceneOptions } from "../../src/components/bodyModel/bodyModelScene";
 import { browserMockBackend, buildDemoSeedInput, desktopBridge } from "../../src/bridge/desktopBridge";
-import { App } from "../../src/App";
+import { LegacyApp as App } from "../../src/LegacyApp";
 
 interface FakeScene {
   canvas: HTMLCanvasElement;
@@ -102,7 +102,7 @@ describe("Health Explorer 3D model", () => {
     expect(screen.getByTestId("body-model-caption")).toHaveTextContent("Selected: Chest, Cardiovascular (Manual observation).");
 
     // Region button → list
-    fireEvent.click(screen.getByRole("button", { name: /Select Limbs: Musculoskeletal, Not assessed/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Select Limbs: Musculoskeletal, Activity log only/ }));
     expect(screen.getByTestId("selected")).toHaveTextContent("musculoskeletal");
     expect(screen.getByRole("button", { name: "List Musculoskeletal" })).toHaveAttribute("aria-pressed", "true");
 

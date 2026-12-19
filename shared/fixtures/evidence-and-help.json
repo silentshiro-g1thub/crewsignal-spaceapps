@@ -962,6 +962,292 @@
       ],
       "supportsUnavailableInstrument": false,
       "optionalSchedulingSupported": true
+    },
+    "oxygen_saturation": {
+      "id": "oxygen_saturation",
+      "name": "Oxygen saturation",
+      "shortLabel": "SpO₂",
+      "bodySystem": "cardiovascular",
+      "canonicalUnit": "%",
+      "acceptedUnits": [
+        "%"
+      ],
+      "timingMode": "instant",
+      "entryMode": "manual",
+      "methodOptions": [
+        "Fingertip pulse oximeter",
+        "Wearable sensor",
+        "Not specified"
+      ],
+      "contextOptions": [
+        "At rest",
+        "Post-exercise",
+        "Morning seated",
+        "Not specified"
+      ],
+      "purpose": "Log spot-check blood oxygen saturation (%) with explicit instrument method and resting context.",
+      "instructions": [
+        "Enter the whole or decimal percentage (%) shown by your pulse oximeter.",
+        "Warm hands and rest briefly before measuring.",
+        "Values below 90% or above 100% trigger an entry-check warning."
+      ],
+      "whyItMatters": {
+        "text": "Oxygen saturation estimates how much oxygen red blood cells are carrying.",
+        "sourceId": "nasa-standard-measures"
+      },
+      "spaceflightContext": {
+        "text": "Cabin pressure and air quality changes make spot oxygen checks useful context during missions.",
+        "sourceId": "nasa-standard-measures"
+      },
+      "howToMeasure": {
+        "text": "Follow your oximeter instructions, keep your hand still, and record the reading once stabilized.",
+        "sourceId": "nasa-standard-measures"
+      },
+      "evidenceIds": [
+        "nasa-standard-measures",
+        "nasa-hrp-hazards"
+      ],
+      "supportsUnavailableInstrument": true,
+      "optionalSchedulingSupported": true
+    },
+    "respiratory_rate": {
+      "id": "respiratory_rate",
+      "name": "Respiratory rate",
+      "shortLabel": "Resp. rate",
+      "bodySystem": "cardiovascular",
+      "canonicalUnit": "breaths/min",
+      "acceptedUnits": [
+        "breaths/min"
+      ],
+      "timingMode": "instant",
+      "entryMode": "manual",
+      "methodOptions": [
+        "Manual count",
+        "Chest sensor",
+        "Wearable sensor",
+        "Not specified"
+      ],
+      "contextOptions": [
+        "At rest",
+        "Post-exercise",
+        "Morning seated",
+        "Not specified"
+      ],
+      "purpose": "Track resting breathing rate in breaths per minute with explicit counting method and context.",
+      "instructions": [
+        "Count full breaths (inhale + exhale) for one full minute while at rest.",
+        "Enter the count in breaths/min.",
+        "Note if the measurement followed activity or exertion."
+      ],
+      "whyItMatters": {
+        "text": "Respiratory rate reflects how many breaths you take each minute at rest.",
+        "sourceId": "nasa-standard-measures"
+      },
+      "spaceflightContext": {
+        "text": "Monitoring breathing rate provides simple context alongside heart rate and cabin conditions.",
+        "sourceId": "nasa-standard-measures"
+      },
+      "howToMeasure": {
+        "text": "Sit quietly and count chest rises for 60 seconds without consciously changing your breathing.",
+        "sourceId": "nasa-standard-measures"
+      },
+      "evidenceIds": [
+        "nasa-standard-measures",
+        "nasa-hrp-hazards"
+      ],
+      "supportsUnavailableInstrument": true,
+      "optionalSchedulingSupported": true
+    },
+    "fluid_intake": {
+      "id": "fluid_intake",
+      "name": "Fluid intake",
+      "shortLabel": "Fluid intake",
+      "bodySystem": "nutrition_metabolism",
+      "canonicalUnit": "ml",
+      "acceptedUnits": [
+        "ml",
+        "l",
+        "fl_oz"
+      ],
+      "timingMode": "instant",
+      "entryMode": "self_report",
+      "methodOptions": [
+        "Self-reported",
+        "Measured container",
+        "Not specified"
+      ],
+      "contextOptions": [
+        "With meal",
+        "During exercise",
+        "Routine check-in",
+        "Not specified"
+      ],
+      "purpose": "Record hydration volume in ml, L, or fl oz normalized canonically to milliliters. Zero is a valid entry.",
+      "instructions": [
+        "Select ml, l, or fl_oz before entering the volume.",
+        "Enter 0 explicitly if no fluid was consumed during the period.",
+        "Use the time of intake or end of your tracking window."
+      ],
+      "whyItMatters": {
+        "text": "Logging fluid intake helps track day-to-day hydration habits across changing schedules.",
+        "sourceId": "nasa-standard-measures"
+      },
+      "spaceflightContext": {
+        "text": "Altered fluid distribution and workload in spaceflight make consistent hydration tracking practical.",
+        "sourceId": "nasa-hrp-hazards"
+      },
+      "howToMeasure": {
+        "text": "Record the volume from your bottle, cup, or drink pouch in the unit printed on the container.",
+        "sourceId": "nasa-standard-measures"
+      },
+      "evidenceIds": [
+        "nasa-standard-measures",
+        "nasa-hrp-hazards"
+      ],
+      "supportsUnavailableInstrument": false,
+      "optionalSchedulingSupported": true
+    },
+    "physical_activity": {
+      "id": "physical_activity",
+      "name": "Physical activity",
+      "shortLabel": "Activity",
+      "bodySystem": "musculoskeletal",
+      "canonicalUnit": "min",
+      "acceptedUnits": [
+        "min"
+      ],
+      "timingMode": "instant",
+      "entryMode": "self_report",
+      "methodOptions": [
+        "Self-reported",
+        "Session timer",
+        "Wearable log",
+        "Not specified"
+      ],
+      "contextOptions": [
+        "Scheduled session",
+        "Routine check-in",
+        "EVA prep",
+        "Not specified"
+      ],
+      "purpose": "Log activity duration in minutes with activity category. Zero minutes is valid for rest days.",
+      "instructions": [
+        "Enter duration in minutes (0 is valid for a rest day).",
+        "Choose the activity type that best matches the session.",
+        "Optional notes can capture perceived effort or equipment details."
+      ],
+      "whyItMatters": {
+        "text": "Regular activity helps maintain endurance, strength, and daily recovery.",
+        "sourceId": "nasa-hrp-hazards"
+      },
+      "spaceflightContext": {
+        "text": "Countermeasure exercise protects muscle and cardiovascular conditioning in microgravity.",
+        "sourceId": "nasa-hrp-hazards"
+      },
+      "howToMeasure": {
+        "text": "Record the active session duration in minutes and pick the primary activity category.",
+        "sourceId": "nasa-standard-measures"
+      },
+      "evidenceIds": [
+        "nasa-hrp-hazards",
+        "nasa-standard-measures"
+      ],
+      "supportsUnavailableInstrument": false,
+      "optionalSchedulingSupported": true
+    },
+    "body_weight": {
+      "id": "body_weight",
+      "name": "Body weight",
+      "shortLabel": "Body weight",
+      "bodySystem": "nutrition_metabolism",
+      "canonicalUnit": "kg",
+      "acceptedUnits": [
+        "kg",
+        "lb"
+      ],
+      "timingMode": "instant",
+      "entryMode": "manual",
+      "methodOptions": [
+        "Floor scale",
+        "Body mass measurement device",
+        "Not specified"
+      ],
+      "contextOptions": [
+        "Morning fasting",
+        "At rest",
+        "Post-exercise",
+        "Not specified"
+      ],
+      "purpose": "Track body mass observations in kg or lb while preserving entered unit and normalizing to kilograms.",
+      "instructions": [
+        "Select kg or lb before entering the reading.",
+        "Use consistent timing and clothing context for meaningful comparisons.",
+        "Record the device method when known."
+      ],
+      "whyItMatters": {
+        "text": "Consistent body weight logs provide context for nutrition, hydration, and routine changes.",
+        "sourceId": "nasa-standard-measures"
+      },
+      "spaceflightContext": {
+        "text": "Crew mass tracking helps monitor energy balance during extended missions.",
+        "sourceId": "nasa-hrp-hazards"
+      },
+      "howToMeasure": {
+        "text": "Use the same calibrated device under similar conditions and record the displayed unit.",
+        "sourceId": "nasa-standard-measures"
+      },
+      "evidenceIds": [
+        "nasa-standard-measures",
+        "nasa-hrp-hazards"
+      ],
+      "supportsUnavailableInstrument": true,
+      "optionalSchedulingSupported": true
+    },
+    "fatigue": {
+      "id": "fatigue",
+      "name": "Fatigue",
+      "shortLabel": "Fatigue",
+      "bodySystem": "sleep_cognition",
+      "canonicalUnit": "ordinal_1_5",
+      "acceptedUnits": [
+        "ordinal_1_5"
+      ],
+      "timingMode": "instant",
+      "entryMode": "self_report",
+      "methodOptions": [
+        "Self-reported"
+      ],
+      "contextOptions": [
+        "Routine check-in",
+        "Post-sleep",
+        "End of shift",
+        "Not specified"
+      ],
+      "purpose": "Capture a labeled 1–5 fatigue self-report alongside sleep and mood without diagnostic claims.",
+      "instructions": [
+        "Select one option from 1 Rested to 5 Exhausted.",
+        "Fatigue starts unselected; no default score is chosen.",
+        "Notes are optional and excluded from reports unless selected."
+      ],
+      "whyItMatters": {
+        "text": "Tracking perceived fatigue helps spot workload and recovery patterns alongside sleep.",
+        "sourceId": "nasa-sleep-risk"
+      },
+      "spaceflightContext": {
+        "text": "Long shifts and irregular schedules can increase fatigue across mission operations.",
+        "sourceId": "nasa-sleep-risk"
+      },
+      "howToMeasure": {
+        "text": "Choose the label that best describes your current energy and fatigue level.",
+        "sourceId": "nasa-behavioral-measures"
+      },
+      "evidenceIds": [
+        "nasa-sleep-risk",
+        "nasa-behavioral-measures",
+        "nasa-hrp-hazards"
+      ],
+      "supportsUnavailableInstrument": false,
+      "optionalSchedulingSupported": true
     }
   },
   "bodySystems": [

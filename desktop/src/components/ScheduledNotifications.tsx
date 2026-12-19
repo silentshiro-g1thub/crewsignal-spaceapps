@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification';
 import { isTauriRuntime } from '../bridge/desktopBridge';
-import { getCheckInReminders } from '../shared/src';
+import { getCheckInReminders } from '@crewsignal/shared';
 import { useApp } from '../state/AppContext';
 
 const KEY = 'crewsignal.check-in-notifications';

@@ -1,5 +1,5 @@
-import { guidanceReviewIdentity } from "../shared/src";
-import type { BackupBundle, MetricId, ProfileConfig } from "../shared/src";
+import { guidanceReviewIdentity } from "@crewsignal/shared";
+import type { BackupBundle, MetricId, ProfileConfig } from "@crewsignal/shared";
 import {
   desktopBridge,
   profileConfigToRecord,

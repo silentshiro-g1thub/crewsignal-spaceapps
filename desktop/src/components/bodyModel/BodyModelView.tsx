@@ -12,7 +12,7 @@ import {
   rotateBodyModelView,
   type BodyModelView as CameraView,
   type BodySystemId,
-} from "../../shared/src";
+} from "@crewsignal/shared";
 import type { BodyModelColors, BodyModelSceneController } from "./bodyModelScene";
 
 export type BodyModelSceneLoader = () => Promise<typeof import("./bodyModelScene")>;

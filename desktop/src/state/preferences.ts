@@ -1,4 +1,4 @@
-import { AppPreferencesSchema, type AppPreferences } from "../shared/src";
+import { AppPreferencesSchema, type AppPreferences } from "@crewsignal/shared";
 
 /**
  * Coerces whatever the native store returned into the shared AppPreferences

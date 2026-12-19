@@ -1,0 +1,8 @@
+packages:
+  - 'shared'
+  - 'packages/application'
+  - 'packages/ui'
+  - 'desktop'
+  - 'web'
+
+linkWorkspacePackages: true

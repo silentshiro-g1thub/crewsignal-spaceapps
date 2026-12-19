@@ -1,14 +1,20 @@
 import {
   CONVERSION_RULE_VERSION,
+  FATIGUE_QUESTION_TEXT,
+  FATIGUE_SCALE_ID,
+  FATIGUE_SCALE_VERSION,
   MOOD_QUESTION_TEXT,
   MOOD_SCALE_ID,
   MOOD_SCALE_VERSION,
+  type ActivityType,
   type BodySystemDefinition,
-  type BodySystemId,
   type CanonicalObservationValue,
   type CheckInDraft,
   type DraftValidationState,
   type EnteredObservationValue,
+  type FatigueLabel,
+  type FluidUnit,
+  type GlucoseContext,
   type GlucoseUnit,
   type MetricDefinition,
   type MetricId,
@@ -18,10 +24,13 @@ import {
   type ProfileConfig,
   type SleepType,
   type TemperatureUnit,
+  type WeightUnit,
 } from './contracts';
 import {
+  convertFluidToMl,
   convertGlucose,
   convertTemperature,
+  convertWeightToKg,
   countDecimalPlaces,
 } from './conversions';
 import {
@@ -63,6 +72,49 @@ export const SLEEP_TYPE_LABELS: Record<SleepType, string> = {
   main_sleep: 'Main sleep',
   nap: 'Nap',
   other: 'Other',
+};
+
+export interface FatigueChoice {
+  score: 1 | 2 | 3 | 4 | 5;
+  label: FatigueLabel;
+}
+
+export const FATIGUE_SCALE_SPEC = {
+  scaleId: FATIGUE_SCALE_ID,
+  scaleVersion: FATIGUE_SCALE_VERSION,
+  questionText: FATIGUE_QUESTION_TEXT,
+  choices: [
+    { score: 1, label: 'Rested' },
+    { score: 2, label: 'Mildly tired' },
+    { score: 3, label: 'Moderately fatigued' },
+    { score: 4, label: 'Very fatigued' },
+    { score: 5, label: 'Exhausted' },
+  ] as readonly FatigueChoice[],
+} as const;
+
+export function getFatigueLabel(score: 1 | 2 | 3 | 4 | 5): FatigueLabel {
+  const found = FATIGUE_SCALE_SPEC.choices.find((c) => c.score === score);
+  if (!found) {
+    throw new RangeError(`Invalid fatigue score: ${score}`);
+  }
+  return found.label;
+}
+
+export const ACTIVITY_TYPE_LABELS: Record<ActivityType, string> = {
+  aerobic: 'Aerobic',
+  resistance: 'Resistance',
+  walking: 'Walking',
+  stretching: 'Stretching',
+  eva_prep: 'EVA prep',
+  other: 'Other',
+};
+
+export const GLUCOSE_CONTEXT_LABELS: Record<GlucoseContext, string> = {
+  fasting: 'Fasting',
+  pre_meal: 'Pre-meal',
+  post_meal: 'Post-meal',
+  bedtime: 'Bedtime',
+  unspecified: 'Unspecified',
 };
 
 export const METRIC_DEFINITIONS: Record<MetricId, MetricDefinition> = {
@@ -278,6 +330,210 @@ export const METRIC_DEFINITIONS: Record<MetricId, MetricDefinition> = {
     supportsUnavailableInstrument: false,
     optionalSchedulingSupported: true,
   },
+  oxygen_saturation: {
+    id: 'oxygen_saturation',
+    name: 'Oxygen saturation',
+    shortLabel: 'SpO₂',
+    bodySystem: 'cardiovascular',
+    canonicalUnit: '%',
+    acceptedUnits: ['%'],
+    timingMode: 'instant',
+    entryMode: 'manual',
+    methodOptions: ['Fingertip pulse oximeter', 'Wearable sensor', 'Not specified'],
+    contextOptions: ['At rest', 'Post-exercise', 'Morning seated', 'Not specified'],
+    purpose:
+      'Log spot-check blood oxygen saturation (%) with explicit instrument method and resting context.',
+    instructions: [
+      'Enter the whole or decimal percentage (%) shown by your pulse oximeter.',
+      'Warm hands and rest briefly before measuring.',
+      'Values below 90% or above 100% trigger an entry-check warning.',
+    ],
+    whyItMatters: {
+      text: 'Oxygen saturation estimates how much oxygen red blood cells are carrying.',
+      sourceId: 'nasa-standard-measures',
+    },
+    spaceflightContext: {
+      text: 'Cabin pressure and air quality changes make spot oxygen checks useful context during missions.',
+      sourceId: 'nasa-standard-measures',
+    },
+    howToMeasure: {
+      text: 'Follow your oximeter instructions, keep your hand still, and record the reading once stabilized.',
+      sourceId: 'nasa-standard-measures',
+    },
+    evidenceIds: ['nasa-standard-measures', 'nasa-hrp-hazards'],
+    supportsUnavailableInstrument: true,
+    optionalSchedulingSupported: true,
+  },
+  respiratory_rate: {
+    id: 'respiratory_rate',
+    name: 'Respiratory rate',
+    shortLabel: 'Resp. rate',
+    bodySystem: 'cardiovascular',
+    canonicalUnit: 'breaths/min',
+    acceptedUnits: ['breaths/min'],
+    timingMode: 'instant',
+    entryMode: 'manual',
+    methodOptions: ['Manual count', 'Chest sensor', 'Wearable sensor', 'Not specified'],
+    contextOptions: ['At rest', 'Post-exercise', 'Morning seated', 'Not specified'],
+    purpose:
+      'Track resting breathing rate in breaths per minute with explicit counting method and context.',
+    instructions: [
+      'Count full breaths (inhale + exhale) for one full minute while at rest.',
+      'Enter the count in breaths/min.',
+      'Note if the measurement followed activity or exertion.',
+    ],
+    whyItMatters: {
+      text: 'Respiratory rate reflects how many breaths you take each minute at rest.',
+      sourceId: 'nasa-standard-measures',
+    },
+    spaceflightContext: {
+      text: 'Monitoring breathing rate provides simple context alongside heart rate and cabin conditions.',
+      sourceId: 'nasa-standard-measures',
+    },
+    howToMeasure: {
+      text: 'Sit quietly and count chest rises for 60 seconds without consciously changing your breathing.',
+      sourceId: 'nasa-standard-measures',
+    },
+    evidenceIds: ['nasa-standard-measures', 'nasa-hrp-hazards'],
+    supportsUnavailableInstrument: true,
+    optionalSchedulingSupported: true,
+  },
+  fluid_intake: {
+    id: 'fluid_intake',
+    name: 'Fluid intake',
+    shortLabel: 'Fluid intake',
+    bodySystem: 'nutrition_metabolism',
+    canonicalUnit: 'ml',
+    acceptedUnits: ['ml', 'l', 'fl_oz'],
+    timingMode: 'instant',
+    entryMode: 'self_report',
+    methodOptions: ['Self-reported', 'Measured container', 'Not specified'],
+    contextOptions: ['With meal', 'During exercise', 'Routine check-in', 'Not specified'],
+    purpose:
+      'Record hydration volume in ml, L, or fl oz normalized canonically to milliliters. Zero is a valid entry.',
+    instructions: [
+      'Select ml, l, or fl_oz before entering the volume.',
+      'Enter 0 explicitly if no fluid was consumed during the period.',
+      'Use the time of intake or end of your tracking window.',
+    ],
+    whyItMatters: {
+      text: 'Logging fluid intake helps track day-to-day hydration habits across changing schedules.',
+      sourceId: 'nasa-standard-measures',
+    },
+    spaceflightContext: {
+      text: 'Altered fluid distribution and workload in spaceflight make consistent hydration tracking practical.',
+      sourceId: 'nasa-hrp-hazards',
+    },
+    howToMeasure: {
+      text: 'Record the volume from your bottle, cup, or drink pouch in the unit printed on the container.',
+      sourceId: 'nasa-standard-measures',
+    },
+    evidenceIds: ['nasa-standard-measures', 'nasa-hrp-hazards'],
+    supportsUnavailableInstrument: false,
+    optionalSchedulingSupported: true,
+  },
+  physical_activity: {
+    id: 'physical_activity',
+    name: 'Physical activity',
+    shortLabel: 'Activity',
+    bodySystem: 'musculoskeletal',
+    canonicalUnit: 'min',
+    acceptedUnits: ['min'],
+    timingMode: 'instant',
+    entryMode: 'self_report',
+    methodOptions: ['Self-reported', 'Session timer', 'Wearable log', 'Not specified'],
+    contextOptions: ['Scheduled session', 'Routine check-in', 'EVA prep', 'Not specified'],
+    purpose:
+      'Log activity duration in minutes with activity category. Zero minutes is valid for rest days.',
+    instructions: [
+      'Enter duration in minutes (0 is valid for a rest day).',
+      'Choose the activity type that best matches the session.',
+      'Optional notes can capture perceived effort or equipment details.',
+    ],
+    whyItMatters: {
+      text: 'Regular activity helps maintain endurance, strength, and daily recovery.',
+      sourceId: 'nasa-hrp-hazards',
+    },
+    spaceflightContext: {
+      text: 'Countermeasure exercise protects muscle and cardiovascular conditioning in microgravity.',
+      sourceId: 'nasa-hrp-hazards',
+    },
+    howToMeasure: {
+      text: 'Record the active session duration in minutes and pick the primary activity category.',
+      sourceId: 'nasa-standard-measures',
+    },
+    evidenceIds: ['nasa-hrp-hazards', 'nasa-standard-measures'],
+    supportsUnavailableInstrument: false,
+    optionalSchedulingSupported: true,
+  },
+  body_weight: {
+    id: 'body_weight',
+    name: 'Body weight',
+    shortLabel: 'Body weight',
+    bodySystem: 'nutrition_metabolism',
+    canonicalUnit: 'kg',
+    acceptedUnits: ['kg', 'lb'],
+    timingMode: 'instant',
+    entryMode: 'manual',
+    methodOptions: ['Floor scale', 'Body mass measurement device', 'Not specified'],
+    contextOptions: ['Morning fasting', 'At rest', 'Post-exercise', 'Not specified'],
+    purpose:
+      'Track body mass observations in kg or lb while preserving entered unit and normalizing to kilograms.',
+    instructions: [
+      'Select kg or lb before entering the reading.',
+      'Use consistent timing and clothing context for meaningful comparisons.',
+      'Record the device method when known.',
+    ],
+    whyItMatters: {
+      text: 'Consistent body weight logs provide context for nutrition, hydration, and routine changes.',
+      sourceId: 'nasa-standard-measures',
+    },
+    spaceflightContext: {
+      text: 'Crew mass tracking helps monitor energy balance during extended missions.',
+      sourceId: 'nasa-hrp-hazards',
+    },
+    howToMeasure: {
+      text: 'Use the same calibrated device under similar conditions and record the displayed unit.',
+      sourceId: 'nasa-standard-measures',
+    },
+    evidenceIds: ['nasa-standard-measures', 'nasa-hrp-hazards'],
+    supportsUnavailableInstrument: true,
+    optionalSchedulingSupported: true,
+  },
+  fatigue: {
+    id: 'fatigue',
+    name: 'Fatigue',
+    shortLabel: 'Fatigue',
+    bodySystem: 'sleep_cognition',
+    canonicalUnit: 'ordinal_1_5',
+    acceptedUnits: ['ordinal_1_5'],
+    timingMode: 'instant',
+    entryMode: 'self_report',
+    methodOptions: ['Self-reported'],
+    contextOptions: ['Routine check-in', 'Post-sleep', 'End of shift', 'Not specified'],
+    purpose:
+      'Capture a labeled 1–5 fatigue self-report alongside sleep and mood without diagnostic claims.',
+    instructions: [
+      'Select one option from 1 Rested to 5 Exhausted.',
+      'Fatigue starts unselected; no default score is chosen.',
+      'Notes are optional and excluded from reports unless selected.',
+    ],
+    whyItMatters: {
+      text: 'Tracking perceived fatigue helps spot workload and recovery patterns alongside sleep.',
+      sourceId: 'nasa-sleep-risk',
+    },
+    spaceflightContext: {
+      text: 'Long shifts and irregular schedules can increase fatigue across mission operations.',
+      sourceId: 'nasa-sleep-risk',
+    },
+    howToMeasure: {
+      text: 'Choose the label that best describes your current energy and fatigue level.',
+      sourceId: 'nasa-behavioral-measures',
+    },
+    evidenceIds: ['nasa-sleep-risk', 'nasa-behavioral-measures', 'nasa-hrp-hazards'],
+    supportsUnavailableInstrument: false,
+    optionalSchedulingSupported: true,
+  },
 };
 
 export const MEASUREMENT_EDUCATION_SECTIONS = [
@@ -293,6 +549,12 @@ export const METRIC_ORDER: readonly MetricId[] = [
   'body_temperature',
   'sleep',
   'mood',
+  'oxygen_saturation',
+  'respiratory_rate',
+  'fluid_intake',
+  'physical_activity',
+  'body_weight',
+  'fatigue',
 ] as const;
 
 export const BODY_SYSTEM_DEFINITIONS: readonly BodySystemDefinition[] = [
@@ -302,10 +564,10 @@ export const BODY_SYSTEM_DEFINITIONS: readonly BodySystemDefinition[] = [
     anchorType: 'head',
     coverageKind: 'self_report',
     coverageLabel: 'Self-reported',
-    metricIds: ['sleep', 'mood'],
-    summary: 'Self-reported sleep and mood only; cognition is not directly measured.',
+    metricIds: ['sleep', 'mood', 'fatigue'],
+    summary: 'Self-reported sleep, mood, and fatigue only; cognition is not directly measured.',
     limitation:
-      'Self-reported duration and mood ordinal history do not replace cognitive testing or clinical evaluation.',
+      'Self-reported duration, mood, and fatigue ordinal history do not replace cognitive testing or clinical evaluation.',
   },
   {
     id: 'cardiovascular',
@@ -313,9 +575,9 @@ export const BODY_SYSTEM_DEFINITIONS: readonly BodySystemDefinition[] = [
     anchorType: 'chest',
     coverageKind: 'manual_observation',
     coverageLabel: 'Manual observation',
-    metricIds: ['heart_rate', 'blood_pressure'],
+    metricIds: ['heart_rate', 'blood_pressure', 'oxygen_saturation', 'respiratory_rate'],
     summary:
-      'Manual pulse and BP observations; method/context determine comparison eligibility.',
+      'Manual pulse, BP, oxygen saturation, and breathing rate; method/context determine comparison eligibility.',
     limitation:
       'Manual spot checks do not provide continuous telemetry or flight-clearance assessment.',
   },
@@ -323,12 +585,12 @@ export const BODY_SYSTEM_DEFINITIONS: readonly BodySystemDefinition[] = [
     id: 'musculoskeletal',
     name: 'Musculoskeletal',
     anchorType: 'limb',
-    coverageKind: 'not_assessed',
-    coverageLabel: 'Not assessed',
-    metricIds: [],
-    summary: 'Not assessed; no bone-density or muscle-status inference.',
+    coverageKind: 'self_report',
+    coverageLabel: 'Activity log only',
+    metricIds: ['physical_activity'],
+    summary: 'Self-reported physical activity minutes only; no bone-density or muscle-status inference.',
     limitation:
-      'Routine prototype inputs contain no musculoskeletal sensor or imaging data.',
+      'Activity logs do not replace musculoskeletal imaging, strength testing, or clinical evaluation.',
   },
   {
     id: 'immune_context',
@@ -348,11 +610,11 @@ export const BODY_SYSTEM_DEFINITIONS: readonly BodySystemDefinition[] = [
     anchorType: 'whole_body',
     coverageKind: 'context_only',
     coverageLabel: 'Whole-body context',
-    metricIds: ['blood_glucose'],
+    metricIds: ['blood_glucose', 'fluid_intake', 'body_weight'],
     summary:
-      'Optional glucose spot entries only; missing data is not overdue or a diagnosis.',
+      'Optional glucose, fluid intake, and body weight logs; missing data is not overdue or a diagnosis.',
     limitation:
-      'Without intake logs or continuous metabolic markers, nutrition and metabolism are not broadly assessed.',
+      'Without full dietary records or continuous metabolic markers, nutrition and metabolism are not broadly assessed.',
   },
 ] as const;
 
@@ -394,6 +656,13 @@ const entryBounds: Record<string, readonly [number, number]> = {
   'mmol/L': [convertGlucose(10, 'mg/dL', 'mmol/L').exact, convertGlucose(1500, 'mg/dL', 'mmol/L').exact],
   C: [20, 50],
   F: [convertTemperature(20, 'C', 'F').exact, convertTemperature(50, 'C', 'F').exact],
+  '%': [90, 100],
+  'breaths/min': [4, 60],
+  ml: [0, 15_000],
+  l: [0, 15],
+  fl_oz: [0, 507],
+  kg: [20, 350],
+  lb: [44, 772],
 };
 
 export function getEntryWarning(entered: EnteredObservationValue): string | null {
@@ -407,12 +676,27 @@ export function getEntryWarning(entered: EnteredObservationValue): string | null
   if (entered.kind === 'sleep_duration' && entered.durationMinutes > 1440) {
     return 'This sleep duration is longer than 24 hours. Check the hours and minutes.';
   }
+  if (entered.kind === 'physical_activity' && entered.minutes > 1440) {
+    return 'This activity duration is longer than 24 hours. Check the entered minutes.';
+  }
   if (entered.kind !== 'scalar') return null;
 
   const { value, unit } = entered;
+  if (unit === '%' && (value < 90 || value > 100)) {
+    return value > 100
+      ? 'Oxygen saturation cannot exceed 100%. Check the entered value.'
+      : 'Oxygen saturation is below 90%. Check the reading and sensor placement.';
+  }
   const bounds = entryBounds[unit];
   if (!bounds || (value >= bounds[0] && value <= bounds[1])) return null;
-  const alternateUnit = ({ C: 'F', F: 'C', 'mg/dL': 'mmol/L', 'mmol/L': 'mg/dL' } as Record<string, string>)[unit];
+  const alternateUnit = ({
+    C: 'F',
+    F: 'C',
+    'mg/dL': 'mmol/L',
+    'mmol/L': 'mg/dL',
+    kg: 'lb',
+    lb: 'kg',
+  } as Record<string, string>)[unit];
   const alternateBounds = alternateUnit && entryBounds[alternateUnit];
   if (alternateBounds && value >= alternateBounds[0] && value <= alternateBounds[1]) {
     const label = alternateUnit === 'C' || alternateUnit === 'F' ? `°${alternateUnit}` : alternateUnit;
@@ -687,6 +971,114 @@ export function validateDraftForReview(
           conversionVersion: CONVERSION_RULE_VERSION,
         };
       }
+    } else if (draft.metricId === 'oxygen_saturation') {
+      const val = parseStrictFiniteNumber(draft.rawFields.primary);
+      if (val === null || val < 50 || val > 100) {
+        setErr('primary', 'Enter an oxygen saturation reading between 50% and 100%.');
+      } else {
+        const precision = countDecimalPlaces(draft.rawFields.primary);
+        entered = { kind: 'scalar', value: val, unit: '%', precision };
+        canonical = {
+          ...entered,
+          conversionVersion: CONVERSION_RULE_VERSION,
+        };
+      }
+    } else if (draft.metricId === 'respiratory_rate') {
+      const val = parseStrictFiniteNumber(draft.rawFields.primary);
+      if (val === null || val < 4 || val > 60) {
+        setErr('primary', 'Enter a respiratory rate between 4 and 60 breaths/min.');
+      } else {
+        const precision = countDecimalPlaces(draft.rawFields.primary);
+        entered = { kind: 'scalar', value: val, unit: 'breaths/min', precision };
+        canonical = {
+          ...entered,
+          conversionVersion: CONVERSION_RULE_VERSION,
+        };
+      }
+    } else if (draft.metricId === 'fluid_intake') {
+      const val = parseStrictFiniteNumber(draft.rawFields.primary);
+      if (val === null || val < 0) {
+        setErr('primary', 'Enter a fluid volume of 0 or greater.');
+      } else if (
+        draft.selectedUnit !== 'ml' &&
+        draft.selectedUnit !== 'l' &&
+        draft.selectedUnit !== 'fl_oz'
+      ) {
+        setErr('selectedUnit', 'Choose ml, l, or fl_oz.');
+      } else {
+        const unit = draft.selectedUnit as FluidUnit;
+        const precision = countDecimalPlaces(draft.rawFields.primary);
+        const normalized = convertFluidToMl(val, unit);
+        entered = { kind: 'scalar', value: val, unit, precision };
+        canonical = {
+          kind: 'scalar',
+          value: normalized.exact,
+          unit: 'ml',
+          precision: 2,
+          conversionVersion: CONVERSION_RULE_VERSION,
+        };
+      }
+    } else if (draft.metricId === 'physical_activity') {
+      const val = parseStrictFiniteNumber(draft.rawFields.primary);
+      if (val === null || val < 0) {
+        setErr('primary', 'Enter activity duration in minutes (0 or greater).');
+      } else {
+        const precision = countDecimalPlaces(draft.rawFields.primary);
+        const activityType: ActivityType =
+          draft.rawFields.activityType ?? draft.activityType ?? 'other';
+        entered = {
+          kind: 'physical_activity',
+          minutes: val,
+          activityType,
+          unit: 'min',
+          precision,
+        };
+        canonical = {
+          ...entered,
+          conversionVersion: CONVERSION_RULE_VERSION,
+        };
+      }
+    } else if (draft.metricId === 'body_weight') {
+      const val = parseStrictFiniteNumber(draft.rawFields.primary);
+      if (val === null || val <= 0) {
+        setErr('primary', 'Enter a positive body weight.');
+      } else if (draft.selectedUnit !== 'kg' && draft.selectedUnit !== 'lb') {
+        setErr('selectedUnit', 'Choose kg or lb.');
+      } else {
+        const unit = draft.selectedUnit as WeightUnit;
+        const precision = countDecimalPlaces(draft.rawFields.primary);
+        const normalized = convertWeightToKg(val, unit);
+        entered = { kind: 'scalar', value: val, unit, precision };
+        canonical = {
+          kind: 'scalar',
+          value: normalized.exact,
+          unit: 'kg',
+          precision: 3,
+          conversionVersion: CONVERSION_RULE_VERSION,
+        };
+      }
+    } else if (draft.metricId === 'fatigue') {
+      const score = draft.rawFields.fatigueScore ?? null;
+      if (
+        score === null ||
+        (score !== 1 && score !== 2 && score !== 3 && score !== 4 && score !== 5)
+      ) {
+        setErr('fatigueScore', 'Choose a fatigue rating from 1 Rested to 5 Exhausted.');
+      } else {
+        const label = getFatigueLabel(score);
+        entered = {
+          kind: 'fatigue_ordinal',
+          score,
+          label,
+          scaleId: FATIGUE_SCALE_ID,
+          scaleVersion: FATIGUE_SCALE_VERSION,
+          questionText: FATIGUE_QUESTION_TEXT,
+        };
+        canonical = {
+          ...entered,
+          conversionVersion: CONVERSION_RULE_VERSION,
+        };
+      }
     }
   }
 
@@ -753,6 +1145,9 @@ export function createBlankDraft(params: {
       hours: isPeriod ? '' : undefined,
       minutes: isPeriod ? '' : undefined,
       moodScore: null, // Mood ALWAYS starts unselected
+      fatigueScore: params.metricId === 'fatigue' ? null : undefined, // Fatigue starts unselected
+      glucoseContext: params.metricId === 'blood_glucose' ? 'unspecified' : undefined,
+      activityType: params.metricId === 'physical_activity' ? 'other' : undefined,
       sleepType: isPeriod ? 'main_sleep' : undefined,
       endingMissionDay: isPeriod ? String(params.proposedMissionDay) : undefined,
       hasSleepWindow: false,
@@ -764,7 +1159,14 @@ export function createBlankDraft(params: {
     observedAtUtc,
     missionEpochUtc: params.missionEpochUtc,
     originalTimezone: 'UTC',
-    method: params.metricId === 'mood' || params.metricId === 'sleep' ? 'Self-reported' : 'Not specified',
+    method:
+      params.metricId === 'mood' ||
+      params.metricId === 'sleep' ||
+      params.metricId === 'fatigue' ||
+      params.metricId === 'fluid_intake' ||
+      params.metricId === 'physical_activity'
+        ? 'Self-reported'
+        : 'Not specified',
     context: params.metricId === 'sleep' ? 'Main sleep' : 'Not specified',
     provenance: def.entryMode === 'self_report' ? 'self_report' : 'manual',
     note: '',
@@ -810,6 +1212,12 @@ export function getLatestObservationsByMetric(
     body_temperature: null,
     sleep: null,
     mood: null,
+    oxygen_saturation: null,
+    respiratory_rate: null,
+    fluid_intake: null,
+    physical_activity: null,
+    body_weight: null,
+    fatigue: null,
   };
 
   for (const obs of observations) {

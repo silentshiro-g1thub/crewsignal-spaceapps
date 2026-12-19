@@ -8,6 +8,9 @@ export const CONVERSION_RULE_VERSION = 'crewsignal-units-v1' as const;
 export const MOOD_SCALE_ID = 'crewsignal-mood-v1' as const;
 export const MOOD_SCALE_VERSION = 1 as const;
 export const MOOD_QUESTION_TEXT = 'How is your mood right now?' as const;
+export const FATIGUE_SCALE_ID = 'crewsignal-fatigue-v1' as const;
+export const FATIGUE_SCALE_VERSION = 1 as const;
+export const FATIGUE_QUESTION_TEXT = 'How fatigued do you feel right now?' as const;
 export const RULE_VERSION_SLEEP_ACTION = 'crewsignal-sleep-guidance-v1' as const;
 
 export const MetricIdSchema = z.enum([
@@ -17,8 +20,58 @@ export const MetricIdSchema = z.enum([
   'body_temperature',
   'sleep',
   'mood',
+  'oxygen_saturation',
+  'respiratory_rate',
+  'fluid_intake',
+  'physical_activity',
+  'body_weight',
+  'fatigue',
 ]);
 export type MetricId = z.infer<typeof MetricIdSchema>;
+
+export const WorkspaceKindSchema = z.enum(['everyday', 'mission', 'demo']);
+export type WorkspaceKind = z.infer<typeof WorkspaceKindSchema>;
+
+export const GlucoseContextSchema = z.enum([
+  'fasting',
+  'pre_meal',
+  'post_meal',
+  'bedtime',
+  'unspecified',
+]);
+export type GlucoseContext = z.infer<typeof GlucoseContextSchema>;
+
+export const ActivityTypeSchema = z.enum([
+  'aerobic',
+  'resistance',
+  'walking',
+  'stretching',
+  'eva_prep',
+  'other',
+]);
+export type ActivityType = z.infer<typeof ActivityTypeSchema>;
+
+export const FatigueLabelSchema = z.enum([
+  'Rested',
+  'Mildly tired',
+  'Moderately fatigued',
+  'Very fatigued',
+  'Exhausted',
+]);
+export type FatigueLabel = z.infer<typeof FatigueLabelSchema>;
+
+export const FluidUnitSchema = z.enum(['ml', 'l', 'fl_oz']);
+export type FluidUnit = z.infer<typeof FluidUnitSchema>;
+
+export const WeightUnitSchema = z.enum(['kg', 'lb']);
+export type WeightUnit = z.infer<typeof WeightUnitSchema>;
+
+export const ObservationStatusSchema = z.enum([
+  'recorded',
+  'skipped',
+  'unavailable',
+]);
+export type ObservationStatus = z.infer<typeof ObservationStatusSchema>;
 
 export const BodySystemIdSchema = z.enum([
   'sleep_cognition',
@@ -154,11 +207,36 @@ export const EnteredMoodOrdinalValueSchema = z.object({
   questionText: z.literal(MOOD_QUESTION_TEXT),
 });
 
+export const EnteredPhysicalActivityValueSchema = z.object({
+  kind: z.literal('physical_activity'),
+  minutes: z.number().finite().min(0),
+  activityType: ActivityTypeSchema,
+  unit: z.literal('min'),
+  precision: z.number().int().min(0).max(2),
+});
+
+export const EnteredFatigueOrdinalValueSchema = z.object({
+  kind: z.literal('fatigue_ordinal'),
+  score: z.union([
+    z.literal(1),
+    z.literal(2),
+    z.literal(3),
+    z.literal(4),
+    z.literal(5),
+  ]),
+  label: FatigueLabelSchema,
+  scaleId: z.literal(FATIGUE_SCALE_ID),
+  scaleVersion: z.literal(FATIGUE_SCALE_VERSION),
+  questionText: z.literal(FATIGUE_QUESTION_TEXT),
+});
+
 export const EnteredObservationValueSchema = z.discriminatedUnion('kind', [
   EnteredScalarValueSchema,
   EnteredBloodPressureValueSchema,
   EnteredSleepDurationValueSchema,
   EnteredMoodOrdinalValueSchema,
+  EnteredPhysicalActivityValueSchema,
+  EnteredFatigueOrdinalValueSchema,
 ]);
 export type EnteredObservationValue = z.infer<typeof EnteredObservationValueSchema>;
 
@@ -174,12 +252,20 @@ export const CanonicalSleepDurationValueSchema = EnteredSleepDurationValueSchema
 export const CanonicalMoodOrdinalValueSchema = EnteredMoodOrdinalValueSchema.extend({
   conversionVersion: z.string().min(1),
 });
+export const CanonicalPhysicalActivityValueSchema = EnteredPhysicalActivityValueSchema.extend({
+  conversionVersion: z.string().min(1),
+});
+export const CanonicalFatigueOrdinalValueSchema = EnteredFatigueOrdinalValueSchema.extend({
+  conversionVersion: z.string().min(1),
+});
 
 export const CanonicalObservationValueSchema = z.discriminatedUnion('kind', [
   CanonicalScalarValueSchema,
   CanonicalBloodPressureValueSchema,
   CanonicalSleepDurationValueSchema,
   CanonicalMoodOrdinalValueSchema,
+  CanonicalPhysicalActivityValueSchema,
+  CanonicalFatigueOrdinalValueSchema,
 ]);
 export type CanonicalObservationValue = z.infer<typeof CanonicalObservationValueSchema>;
 
@@ -194,6 +280,96 @@ export const CorrectionEntrySchema = z.object({
   previousContext: z.string().min(1),
 });
 export type CorrectionEntry = z.infer<typeof CorrectionEntrySchema>;
+
+export const BaselineCopyProvenanceSchema = z.object({
+  sourceWorkspaceId: z.string().min(1),
+  sourceReferenceId: z.string().min(1),
+  sourceVersion: z.number().int().min(1),
+  copiedAt: UtcIsoStringSchema,
+  sourceKind: WorkspaceKindSchema,
+  selectedSummaryKeys: z.array(z.string().min(1)),
+});
+export type BaselineCopyProvenance = z.infer<typeof BaselineCopyProvenanceSchema>;
+
+export const QuietHoursSchema = z.object({
+  enabled: z.boolean(),
+  startHHMM: z.string().regex(/^\d{2}:\d{2}$/, 'Must be HH:MM'),
+  endHHMM: z.string().regex(/^\d{2}:\d{2}$/, 'Must be HH:MM'),
+});
+export type QuietHours = z.infer<typeof QuietHoursSchema>;
+
+export const WorkspaceSchema = z.object({
+  workspaceId: z.string().min(1),
+  profileId: z.string().min(1),
+  kind: WorkspaceKindSchema,
+  name: z.string().min(1),
+  timezone: z.string().min(1),
+  missionName: z.string().min(1).optional(),
+  missionStartUtc: UtcIsoStringSchema.optional(),
+  missionEndUtc: UtcIsoStringSchema.optional(),
+  clockVersion: z.number().int().min(1),
+  createdAt: UtcIsoStringSchema,
+  updatedAt: UtcIsoStringSchema,
+  archived: z.boolean().optional(),
+  quietHours: QuietHoursSchema.optional(),
+});
+export type Workspace = z.infer<typeof WorkspaceSchema>;
+
+export const AuditEventSchema = z.object({
+  auditEventId: z.string().min(1),
+  workspaceId: z.string().min(1),
+  operationId: z.string().min(1),
+  eventType: z.enum([
+    'check_in_committed',
+    'check_in_skipped',
+    'observation_corrected',
+    'draft_closed',
+    'baseline_copied',
+    'workspace_created',
+    'workspace_updated',
+    'backup_restored',
+    'migration_completed',
+    'other',
+  ]),
+  entityType: z.enum([
+    'observation',
+    'draft',
+    'check_in_event',
+    'reference',
+    'workspace',
+    'backup',
+    'migration',
+  ]),
+  entityId: z.string().min(1),
+  summary: z.string().min(1),
+  occurredAtUtc: UtcIsoStringSchema,
+  revision: z.number().int().min(1).optional(),
+});
+export type AuditEvent = z.infer<typeof AuditEventSchema>;
+
+export const EncryptedVaultEnvelopeSchema = z.object({
+  format: z.literal('crewsignal-vault-v1'),
+  algorithm: z.literal('AES-GCM'),
+  kdf: z.literal('PBKDF2'),
+  hash: z.literal('SHA-256'),
+  iterations: z.number().int().min(100_000),
+  saltBase64: z.string().min(1),
+  ivBase64: z.string().min(1),
+  ciphertextBase64: z.string().min(1),
+  createdAtUtc: UtcIsoStringSchema,
+});
+export type EncryptedVaultEnvelope = z.infer<typeof EncryptedVaultEnvelopeSchema>;
+
+const OptionalV1RecordFields = {
+  workspaceId: z.string().min(1).optional(),
+  revision: z.number().int().min(1).optional(),
+  recordStatus: z.enum(['active', 'superseded']).optional(),
+  supersedesObservationId: z.string().min(1).optional(),
+  glucoseContext: GlucoseContextSchema.optional(),
+  activityType: ActivityTypeSchema.optional(),
+  localDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Must be YYYY-MM-DD').optional(),
+  timezone: z.string().min(1).optional(),
+};
 
 export const ObservationSchema = z.object({
   observationId: z.string().min(1),
@@ -212,13 +388,89 @@ export const ObservationSchema = z.object({
   sourceDraftId: z.string().nullable(),
   importBatchId: z.string().nullable(),
   correctionHistory: z.array(CorrectionEntrySchema),
+  status: ObservationStatusSchema.optional(),
+  ...OptionalV1RecordFields,
 });
 export type Observation = z.infer<typeof ObservationSchema>;
 
+/**
+ * Filters out observations superseded by a correction revision.
+ * Supports explicit `recordStatus: 'superseded'`, `supersedesObservationId`,
+ * and legacy `:rev:N` lineage IDs written before explicit marking.
+ */
+export function getActiveObservations(observations: readonly Observation[]): Observation[] {
+  const supersededIds = new Set<string>();
+  for (const obs of observations) {
+    if (obs.recordStatus === 'superseded') {
+      supersededIds.add(obs.observationId);
+    }
+    if (obs.supersedesObservationId) {
+      supersededIds.add(obs.supersedesObservationId);
+    }
+    const revMatch = /^(.*):rev:(\d+)$/.exec(obs.observationId);
+    if (revMatch) {
+      const baseId = revMatch[1]!;
+      const revNum = Number(revMatch[2]);
+      if (revNum >= 2) {
+        supersededIds.add(baseId);
+        for (let r = 2; r < revNum; r += 1) {
+          supersededIds.add(`${baseId}:rev:${r}`);
+        }
+      }
+    }
+  }
+  return observations.filter((obs) => !supersededIds.has(obs.observationId));
+}
+
+export const CommitCheckInReadingSchema = z.object({
+  observation: ObservationSchema,
+  expectedWorkspaceId: z.string().min(1).optional(),
+});
+export type CommitCheckInReading = z.infer<typeof CommitCheckInReadingSchema>;
+
+/**
+ * Skipped/unavailable entries MUST NEVER carry a numeric value.
+ */
+export const CommitCheckInSkipSchema = z
+  .object({
+    eventId: z.string().min(1),
+    metric: MetricIdSchema,
+    kind: z.enum(['skipped', 'unavailable']),
+    reason: z.string().optional(),
+    createdAt: UtcIsoStringSchema,
+    value: z.never().optional(),
+  })
+  .strict();
+export type CommitCheckInSkip = z.infer<typeof CommitCheckInSkipSchema>;
+
+export const CommitCheckInInputSchema = z.object({
+  workspaceId: z.string().min(1),
+  operationId: z.string().min(1),
+  draftId: z.string().min(1).optional(),
+  expectedRevision: z.number().int().min(1).optional(),
+  readings: z.array(CommitCheckInReadingSchema),
+  skipped: z.array(CommitCheckInSkipSchema),
+});
+export type CommitCheckInInput = z.infer<typeof CommitCheckInInputSchema>;
+
+export const CommitCheckInReceiptSchema = z.object({
+  operationId: z.string().min(1),
+  workspaceId: z.string().min(1),
+  committedAt: UtcIsoStringSchema,
+  observationIds: z.array(z.string().min(1)),
+  skippedEventIds: z.array(z.string().min(1)),
+  closedDraftId: z.string().min(1).optional(),
+  auditEventIds: z.array(z.string().min(1)),
+  replayed: z.boolean(),
+});
+export type CommitCheckInReceipt = z.infer<typeof CommitCheckInReceiptSchema>;
+
 export const MetricScheduleSchema = z.object({
+  metricId: MetricIdSchema.optional(),
   enabled: z.boolean(),
   intervalHours: z.number().positive(),
   configuredAtUtc: UtcIsoStringSchema,
+  ...OptionalV1RecordFields,
 });
 export type MetricSchedule = z.infer<typeof MetricScheduleSchema>;
 
@@ -254,6 +506,12 @@ export const DraftRawFieldsSchema = z.object({
   moodScore: z
     .union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)])
     .nullable(),
+  fatigueScore: z
+    .union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)])
+    .nullable()
+    .optional(),
+  glucoseContext: GlucoseContextSchema.optional(),
+  activityType: ActivityTypeSchema.optional(),
   sleepType: SleepTypeSchema.optional(),
   endingMissionDay: z.string().optional(),
   hasSleepWindow: z.boolean().optional(),
@@ -272,6 +530,28 @@ export const DraftValidationStateSchema = z.object({
 });
 export type DraftValidationState = z.infer<typeof DraftValidationStateSchema>;
 
+export const DraftMetricEntrySchema = z.object({
+  skipped: z.boolean(),
+  skipReason: z.string(),
+  value: z.string(),
+  systolic: z.string(),
+  diastolic: z.string(),
+  hours: z.string(),
+  minutes: z.string(),
+  glucoseUnit: GlucoseUnitSchema,
+  glucoseContext: GlucoseContextSchema,
+  temperatureUnit: TemperatureUnitSchema,
+  sleepType: SleepTypeSchema,
+  fluidUnit: FluidUnitSchema,
+  activityType: ActivityTypeSchema,
+  weightUnit: WeightUnitSchema,
+  ordinalScore: z
+    .union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)])
+    .nullable(),
+  note: z.string(),
+});
+export type DraftMetricEntry = z.infer<typeof DraftMetricEntrySchema>;
+
 export const CheckInDraftSchema = z.object({
   draftId: z.string().min(1),
   profileId: z.string().min(1),
@@ -279,6 +559,7 @@ export const CheckInDraftSchema = z.object({
   metricId: MetricIdSchema,
   stage: z.enum(['record', 'review']),
   rawFields: DraftRawFieldsSchema,
+  entries: z.record(z.string(), DraftMetricEntrySchema).optional(),
   selectedUnit: z.string().min(1),
   rawObservedTimeText: z.string(),
   observedMissionDay: z.number().int().min(1).nullable(),
@@ -305,6 +586,7 @@ export const CheckInDraftSchema = z.object({
   committedObservationId: z.string().nullable(),
   createdAtUtc: UtcIsoStringSchema,
   updatedAtUtc: UtcIsoStringSchema,
+  ...OptionalV1RecordFields,
 });
 export type CheckInDraft = z.infer<typeof CheckInDraftSchema>;
 
@@ -334,6 +616,7 @@ export const CheckInEventSchema = z.object({
   keptDraftId: z.string().nullable(),
   committedCountInSession: z.number().int().min(0),
   recordedAtUtc: UtcIsoStringSchema,
+  ...OptionalV1RecordFields,
 });
 export type CheckInEvent = z.infer<typeof CheckInEventSchema>;
 
@@ -386,6 +669,8 @@ export const PersonalReferenceSchema = z.object({
   unavailableReason: z.string().nullable(),
   createdAtUtc: UtcIsoStringSchema,
   label: z.string().min(1),
+  baselineCopyProvenance: BaselineCopyProvenanceSchema.optional(),
+  ...OptionalV1RecordFields,
 });
 export type PersonalReference = z.infer<typeof PersonalReferenceSchema>;
 
@@ -409,8 +694,21 @@ export const InsightSchema = z.object({
   status: z.enum(['active', 'reviewed']),
   reviewedAtUtc: UtcIsoStringSchema.nullable(),
   createdAtUtc: UtcIsoStringSchema,
+  ...OptionalV1RecordFields,
 });
 export type Insight = z.infer<typeof InsightSchema>;
+
+export const ActionReviewSchema = z.object({
+  reviewId: z.string().min(1),
+  profileId: z.string().min(1),
+  actionId: z.string().min(1),
+  insightId: z.string().min(1).optional(),
+  decision: z.enum(['dismissed', 'recheck', 'prepare_report', 'acknowledged']),
+  note: z.string().optional(),
+  reviewedAtUtc: UtcIsoStringSchema,
+  ...OptionalV1RecordFields,
+});
+export type ActionReview = z.infer<typeof ActionReviewSchema>;
 
 export const ActionContentSchema = z.object({
   actionId: z.string().min(1),
@@ -452,6 +750,7 @@ export const EvidenceReferenceSchema = z.object({
   knownUpdateCheckedDate: z.string().nullable(),
   relatedMetricIds: z.array(MetricIdSchema),
   relatedActionIds: z.array(z.string()),
+  status: z.enum(['active', 'retired']).optional(),
 });
 export type EvidenceReference = z.infer<typeof EvidenceReferenceSchema>;
 
@@ -474,6 +773,12 @@ export const ProfileConfigSchema = z.object({
     body_temperature: MetricScheduleSchema.nullable(),
     sleep: MetricScheduleSchema.nullable(),
     mood: MetricScheduleSchema.nullable(),
+    oxygen_saturation: MetricScheduleSchema.nullable().optional(),
+    respiratory_rate: MetricScheduleSchema.nullable().optional(),
+    fluid_intake: MetricScheduleSchema.nullable().optional(),
+    physical_activity: MetricScheduleSchema.nullable().optional(),
+    body_weight: MetricScheduleSchema.nullable().optional(),
+    fatigue: MetricScheduleSchema.nullable().optional(),
   }),
 });
 export type ProfileConfig = z.infer<typeof ProfileConfigSchema>;
@@ -485,6 +790,8 @@ export const AppPreferencesSchema = z.object({
   displayUnits: z.object({
     blood_glucose: GlucoseUnitSchema,
     body_temperature: TemperatureUnitSchema,
+    fluid_intake: FluidUnitSchema.optional(),
+    body_weight: WeightUnitSchema.optional(),
   }),
   helpMode: z.enum(['unconfigured', 'configured_fixture']),
   persistentStorageRequested: z.boolean().optional(),
@@ -526,6 +833,12 @@ export const ReportBundleSchema = z.object({
       body_temperature: z.number().int().min(0).optional(),
       sleep: z.number().int().min(0).optional(),
       mood: z.number().int().min(0).optional(),
+      oxygen_saturation: z.number().int().min(0).optional(),
+      respiratory_rate: z.number().int().min(0).optional(),
+      fluid_intake: z.number().int().min(0).optional(),
+      physical_activity: z.number().int().min(0).optional(),
+      body_weight: z.number().int().min(0).optional(),
+      fatigue: z.number().int().min(0).optional(),
     })
     .optional(),
   observations: z.array(ObservationSchema),
@@ -554,6 +867,7 @@ export const BackupBundleSchema = z.object({
   history: z
     .object({
       actionReviews: z.array(z.record(z.string(), z.unknown())).default([]),
+      recovery: z.array(z.record(z.string(), z.unknown())).optional(),
       clockHistory: z.array(z.record(z.string(), z.unknown())).default([]),
       corrections: z.array(z.record(z.string(), z.unknown())).default([]),
     })

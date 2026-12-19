@@ -18,7 +18,7 @@ import {
   RAISE_READING_REASONS,
   RAISE_READING_SUGGESTION,
   type MetricId,
-} from "../shared/src";
+} from "@crewsignal/shared";
 import { currentActionReview } from "../bridge/desktopBridge";
 import { useApp } from "../state/AppContext";
 import { TrendChart } from "../components/TrendChart";
@@ -341,7 +341,7 @@ export function OverviewRoute() {
                 const schedStatus = evaluateMetricSchedule({
                   metricId,
                   latestObservation: obs,
-                  schedule,
+                  schedule: schedule ?? null,
                   referenceNowUtc: currentReferenceNowUtc,
                 });
                 const comparison = obs ? compareObservationToReference(obs, activeReferencesByMetric[metricId]) : null;

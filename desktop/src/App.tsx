@@ -1,63 +1,42 @@
-import { AppProvider, useApp } from "./state/AppContext";
-import { AppShell } from "./components/AppShell";
-import { AppModals } from "./components/AppModals";
-import { OverviewRoute } from "./routes/OverviewRoute";
-import { CheckInRoute } from "./routes/CheckInRoute";
-import { ExplorerRoute } from "./routes/ExplorerRoute";
-import { TrendsRoute } from "./routes/TrendsRoute";
-import { ActionsRoute } from "./routes/ActionsRoute";
-import { SourcesRoute } from "./routes/SourcesRoute";
-import { ReportsRoute } from "./routes/ReportsRoute";
-import { SettingsRoute } from "./routes/SettingsRoute";
-import { HelpRoute } from "./routes/HelpRoute";
+import { useMemo } from "react";
+import { SystemClock, WebCryptoVault } from "@crewsignal/application";
+import { CrewSignalApp, CrewSignalProvider } from "@crewsignal/ui";
+import {
+  DesktopFileAdapter,
+  DesktopNotificationAdapter,
+  DesktopStorageAdapter,
+  createDesktopVaultMetadataStore,
+} from "./bridge/applicationAdapter";
 
-function RouteSwitch() {
-  const { route, readingReportScope, activeProfile } = useApp();
-
-  switch (route) {
-    case "overview":
-      return <OverviewRoute />;
-    case "check_in":
-      return null;
-    case "explorer":
-      return <ExplorerRoute />;
-    case "trends":
-      return <TrendsRoute />;
-    case "actions":
-      return <ActionsRoute />;
-    case "sources":
-      return <SourcesRoute />;
-    case "reports":
-      return <ReportsRoute key={readingReportScope ? `selected-readings:${activeProfile?.profileId}` : "general-report"} />;
-    case "settings":
-      return <SettingsRoute />;
-    case "help":
-      return <HelpRoute />;
-    default:
-      return <OverviewRoute />;
-  }
-}
-
-function AppContent() {
-  const { route, helpReturnRoute, gettingStarted } = useApp();
-  const showCheckIn = route === "check_in";
-  const keepCheckIn = helpReturnRoute === "check_in" && (route === "help" || gettingStarted);
-  return (
-    <AppShell>
-      {(showCheckIn || keepCheckIn) && (
-        <div hidden={!showCheckIn}><CheckInRoute /></div>
-      )}
-      <RouteSwitch />
-    </AppShell>
-  );
-}
-
+/**
+ * Production desktop entry point executing the shared `@crewsignal/application`
+ * and `@crewsignal/ui` workflows through native Tauri SQLite, file, notification,
+ * and passphrase-derived encryption adapters.
+ */
 export function App() {
+  const services = useMemo(() => {
+    const clock = new SystemClock();
+    const metadataStore = createDesktopVaultMetadataStore();
+    const crypto = new WebCryptoVault({ clock, metadataStore });
+    const storage = new DesktopStorageAdapter({
+      cryptoPort: crypto,
+      metadataStore,
+    });
+    const files = new DesktopFileAdapter();
+    const notifications = new DesktopNotificationAdapter();
+    return { storage, crypto, clock, files, notifications };
+  }, []);
+
   return (
-    <AppProvider>
-      <AppContent />
-      <AppModals />
-    </AppProvider>
+    <CrewSignalProvider
+      storage={services.storage}
+      crypto={services.crypto}
+      clock={services.clock}
+      files={services.files}
+      notifications={services.notifications}
+    >
+      <CrewSignalApp />
+    </CrewSignalProvider>
   );
 }
 

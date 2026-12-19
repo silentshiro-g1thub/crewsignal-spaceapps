@@ -272,6 +272,18 @@ function getCanonicalUnitForMetric(metricId: Exclude<MetricId, 'mood'>): string 
       return 'C';
     case 'sleep':
       return 'min';
+    case 'oxygen_saturation':
+      return '%';
+    case 'respiratory_rate':
+      return 'breaths/min';
+    case 'fluid_intake':
+      return 'ml';
+    case 'physical_activity':
+      return 'min';
+    case 'body_weight':
+      return 'kg';
+    case 'fatigue':
+      return 'ordinal';
   }
 }
 
@@ -675,5 +687,247 @@ export function selectFallbackReferenceToLock(params: {
     // between a Demo and a Personal profile.
     referenceId: `ref-${profileId}-${metricId}-fallback-v1`,
     locked: true,
+  };
+}
+
+export const BASELINE_COPY_SUMMARY_KEYS = [
+  'value',
+  'unit',
+  'method',
+  'context',
+  'label',
+  'provenance',
+  'sampleCount',
+  'distinctObservedDays',
+] as const;
+
+export type BaselineCopySummaryKey = typeof BASELINE_COPY_SUMMARY_KEYS[number];
+
+export interface BaselineCopyWorkspace {
+  workspaceId: string;
+  profileId: string;
+  kind: 'everyday' | 'mission' | 'demo';
+  name: string;
+}
+
+export interface BaselineCopyProvenanceRecord {
+  sourceWorkspaceId: string;
+  sourceReferenceId: string;
+  sourceVersion: number;
+  copiedAt: string;
+  sourceKind: 'everyday' | 'mission';
+  selectedSummaryKeys: BaselineCopySummaryKey[];
+}
+
+export interface BaselineCopySummarySnapshot {
+  value?: ReferenceValue | null;
+  unit?: string;
+  method?: string;
+  context?: string;
+  label?: string;
+  provenance?: PersonalReference['provenance'];
+  sampleCount?: number;
+  distinctObservedDays?: number;
+}
+
+export interface BaselineCopyPreview {
+  sourceWorkspaceId: string;
+  sourceWorkspaceName: string;
+  sourceKind: 'everyday' | 'mission';
+  destinationWorkspaceId: string;
+  destinationWorkspaceName: string;
+  destinationKind: 'everyday' | 'mission';
+  destinationProfileId: string;
+  sourceReferenceId: string;
+  sourceVersion: number;
+  sourceCreatedAtUtc: string;
+  copiedAt: string;
+  metricId: MetricId;
+  selectedSummaryKeys: BaselineCopySummaryKey[];
+  summaryValues: BaselineCopySummarySnapshot;
+  rawObservationsIncluded: false;
+  note: string;
+}
+
+export type CopiedPersonalReference = PersonalReference & {
+  workspaceId: string;
+  baselineCopyProvenance: BaselineCopyProvenanceRecord;
+};
+
+function cloneReferenceValue(value: ReferenceValue | null): ReferenceValue | null {
+  if (!value) return null;
+  if (value.kind === 'scalar') return { kind: 'scalar', value: value.value };
+  if (value.kind === 'blood_pressure') {
+    return {
+      kind: 'blood_pressure',
+      systolic: value.systolic,
+      diastolic: value.diastolic,
+    };
+  }
+  return {
+    kind: 'sleep_duration',
+    durationMinutes: value.durationMinutes,
+  };
+}
+
+/**
+ * Plans an explicit one-time baseline copy between Everyday and Mission workspaces.
+ * Previews source, version, date, destination, and selected summary values ONLY
+ * (never raw observations). Rejects Demo workspace as source or destination.
+ */
+export function planBaselineCopy(params: {
+  sourceWorkspace: BaselineCopyWorkspace;
+  destinationWorkspace: BaselineCopyWorkspace;
+  sourceReference: PersonalReference;
+  selectedSummaryKeys: readonly BaselineCopySummaryKey[];
+  copiedAt: string;
+}): BaselineCopyPreview {
+  const { sourceWorkspace, destinationWorkspace, sourceReference, copiedAt } = params;
+
+  if (sourceWorkspace.kind === 'demo') {
+    throw new Error('Demo workspace cannot be used as a baseline copy source.');
+  }
+  if (destinationWorkspace.kind === 'demo') {
+    throw new Error('Demo workspace cannot be used as a baseline copy destination.');
+  }
+  if (sourceWorkspace.workspaceId === destinationWorkspace.workspaceId) {
+    throw new Error('Source and destination workspaces must be different.');
+  }
+  if (sourceReference.status === 'unavailable' || sourceReference.value === null) {
+    throw new Error('Cannot copy an unavailable personal reference without a summary value.');
+  }
+
+  const allowed = new Set<string>(BASELINE_COPY_SUMMARY_KEYS);
+  const selectedSummaryKeys = Array.from(
+    new Set(params.selectedSummaryKeys.filter((key) => allowed.has(key))),
+  ) as BaselineCopySummaryKey[];
+
+  if (selectedSummaryKeys.length === 0) {
+    throw new Error('Select at least one summary field to copy.');
+  }
+
+  const summaryValues: BaselineCopySummarySnapshot = {};
+  for (const key of selectedSummaryKeys) {
+    switch (key) {
+      case 'value':
+        summaryValues.value = cloneReferenceValue(sourceReference.value);
+        break;
+      case 'unit':
+        summaryValues.unit = sourceReference.unit;
+        break;
+      case 'method':
+        summaryValues.method = sourceReference.method;
+        break;
+      case 'context':
+        summaryValues.context = sourceReference.context;
+        break;
+      case 'label':
+        summaryValues.label = sourceReference.label;
+        break;
+      case 'provenance':
+        summaryValues.provenance = sourceReference.provenance;
+        break;
+      case 'sampleCount':
+        summaryValues.sampleCount = sourceReference.sampleCount;
+        break;
+      case 'distinctObservedDays':
+        summaryValues.distinctObservedDays = sourceReference.distinctObservedDays;
+        break;
+    }
+  }
+
+  return {
+    sourceWorkspaceId: sourceWorkspace.workspaceId,
+    sourceWorkspaceName: sourceWorkspace.name,
+    sourceKind: sourceWorkspace.kind,
+    destinationWorkspaceId: destinationWorkspace.workspaceId,
+    destinationWorkspaceName: destinationWorkspace.name,
+    destinationKind: destinationWorkspace.kind,
+    destinationProfileId: destinationWorkspace.profileId,
+    sourceReferenceId: sourceReference.referenceId,
+    sourceVersion: sourceReference.version,
+    sourceCreatedAtUtc: sourceReference.createdAtUtc,
+    copiedAt,
+    metricId: sourceReference.metricId,
+    selectedSummaryKeys,
+    summaryValues,
+    rawObservationsIncluded: false,
+    note: 'One-time summary snapshot only. Raw observations are never copied, and later source edits do not propagate.',
+  };
+}
+
+/**
+ * Materializes an independent PersonalReference in the destination workspace
+ * from a validated BaselineCopyPreview. Later edits to the source never propagate.
+ */
+export function createCopiedBaselineReference(
+  plan: BaselineCopyPreview,
+  existingDestinationReferences: readonly PersonalReference[] = [],
+): CopiedPersonalReference {
+  if (plan.rawObservationsIncluded !== false) {
+    throw new Error('Baseline copy cannot include raw observations.');
+  }
+
+  const sameMetric = existingDestinationReferences.filter(
+    (ref) => ref.profileId === plan.destinationProfileId && ref.metricId === plan.metricId,
+  );
+  const nextVersion = sameMetric.reduce((max, ref) => Math.max(max, ref.version), 0) + 1;
+
+  const copiedValue = plan.summaryValues.value
+    ? cloneReferenceValue(plan.summaryValues.value)
+    : null;
+
+  const provenance: BaselineCopyProvenanceRecord = {
+    sourceWorkspaceId: plan.sourceWorkspaceId,
+    sourceReferenceId: plan.sourceReferenceId,
+    sourceVersion: plan.sourceVersion,
+    copiedAt: plan.copiedAt,
+    sourceKind: plan.sourceKind,
+    selectedSummaryKeys: [...plan.selectedSummaryKeys],
+  };
+
+  return {
+    referenceId: `ref-${plan.destinationWorkspaceId}-${plan.metricId}-copy-v${nextVersion}`,
+    workspaceId: plan.destinationWorkspaceId,
+    profileId: plan.destinationProfileId,
+    metricId: plan.metricId,
+    version: nextVersion,
+    provenance: plan.summaryValues.provenance ?? 'user_updated',
+    method: plan.summaryValues.method ?? 'Not specified',
+    context: plan.summaryValues.context ?? 'Not specified',
+    unit: plan.summaryValues.unit ?? 'unspecified',
+    value: copiedValue,
+    sampleCount: plan.summaryValues.sampleCount ?? 0,
+    distinctObservedDays: plan.summaryValues.distinctObservedDays ?? 0,
+    selectedObservationIds: [],
+    ambiguousDays: [],
+    status: copiedValue !== null ? 'active' : 'unavailable',
+    locked: true,
+    unavailableReason:
+      copiedValue !== null ? null : 'Summary value was not included in the baseline copy.',
+    createdAtUtc: plan.copiedAt,
+    label:
+      plan.summaryValues.label ??
+      `Copied from ${plan.sourceWorkspaceName} (v${plan.sourceVersion})`,
+    baselineCopyProvenance: provenance,
+  };
+}
+
+/**
+ * Removes a copied baseline reference from the destination reference list
+ * without mutating the input array or affecting the source workspace.
+ */
+export function removeCopiedBaselineReference<T extends PersonalReference>(
+  references: readonly T[],
+  referenceId: string,
+): { references: T[]; removed: T | null } {
+  const index = references.findIndex((ref) => ref.referenceId === referenceId);
+  if (index === -1) {
+    return { references: [...references], removed: null };
+  }
+  const removed = references[index] ?? null;
+  return {
+    references: [...references.slice(0, index), ...references.slice(index + 1)],
+    removed,
   };
 }

@@ -9,7 +9,7 @@ import {
   METRIC_ORDER,
   type ActionContent,
   type Insight,
-} from "../shared/src";
+} from "@crewsignal/shared";
 import { currentActionReview, desktopBridge } from "../bridge/desktopBridge";
 import { useApp } from "../state/AppContext";
 

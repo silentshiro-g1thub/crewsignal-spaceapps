@@ -6,7 +6,7 @@ import {
   formatUtcTimeHHMM,
   METRIC_DEFINITIONS,
   MEASUREMENT_RESEARCH,
-} from "../shared/src";
+} from "@crewsignal/shared";
 import { desktopBridge } from "../bridge/desktopBridge";
 import { useApp } from "../state/AppContext";
 import { exportDraftRecoveryFile } from "../state/draftRecoveryExport";

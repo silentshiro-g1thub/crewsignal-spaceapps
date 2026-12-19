@@ -9,7 +9,7 @@ import {
   METRIC_ORDER,
   type MetricId,
   type ReferenceValue,
-} from "../shared/src";
+} from "@crewsignal/shared";
 import { desktopBridge, type DiagnosticHooks } from "../bridge/desktopBridge";
 import { useApp } from "../state/AppContext";
 

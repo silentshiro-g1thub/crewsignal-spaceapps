@@ -6,16 +6,34 @@
 //! database file is never renamed, deleted or recreated here; `retry` simply
 //! tries to open the same path again once access returns.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
 
+use rusqlite::{params, Connection, OpenFlags};
+
 use crate::db::Database;
-use crate::models::{CommandError, StorageStatus};
+use crate::models::{CommandError, LegacySnapshotOutcome, StorageStatus};
 
 pub struct StorageSlot {
     path: Option<PathBuf>,
     db: RwLock<Option<Arc<Database>>>,
     last_error: Mutex<Option<CommandError>>,
+}
+
+/// Returns true if `path` is an existing SQLite database created before the v1
+/// workspace schema (has `profiles` table but no `workspaces` table).
+/// Opens strictly read-only and never modifies the file.
+fn is_legacy_pre_v1_db(path: &Path) -> rusqlite::Result<bool> {
+    if !path.is_file() {
+        return Ok(false);
+    }
+    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='profiles')
+         AND NOT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='workspaces')",
+        [],
+        |row| row.get(0),
+    )
 }
 
 impl StorageSlot {
@@ -35,7 +53,40 @@ impl StorageSlot {
         let Some(path) = self.path.as_ref() else {
             return;
         };
-        match Database::open_file(path) {
+        let separate = path.with_file_name("crewsignal-v1.db");
+        let live_path = if separate.exists() {
+            &separate
+        } else {
+            match is_legacy_pre_v1_db(path) {
+                Ok(false) => path,
+                Ok(true) => {
+                    let dest = path.with_file_name("snapshots").join("crewsignal-pre-v1-snapshot.db");
+                    let snap = snapshot_sqlite_file_consistent(path, &dest);
+                    if !matches!(snap.status.as_str(), "created" | "already_exists") {
+                        if let Ok(mut err) = self.last_error.lock() {
+                            *err = Some(CommandError::with_detail(
+                                "LEGACY_SNAPSHOT_FAILED",
+                                "Could not back up the legacy database. Your original file was left untouched.",
+                                snap.message.unwrap_or_else(|| "snapshot error".to_string()),
+                            ));
+                        }
+                        return;
+                    }
+                    &separate
+                }
+                Err(cause) => {
+                    if let Ok(mut err) = self.last_error.lock() {
+                        *err = Some(CommandError::with_detail(
+                            "STORAGE_UNAVAILABLE",
+                            "Could not inspect the existing database. Your original file was left untouched.",
+                            cause.to_string(),
+                        ));
+                    }
+                    return;
+                }
+            }
+        };
+        match Database::open_file(live_path) {
             Ok(db) => {
                 if let Ok(mut guard) = self.db.write() {
                     *guard = Some(Arc::new(db));
@@ -85,7 +136,8 @@ impl StorageSlot {
             code: if available { None } else { err.as_ref().map(|e| e.code.clone()) },
             message: if available { None } else { err.as_ref().map(|e| e.message.clone()) },
             detail: if available { None } else { err.and_then(|e| e.detail) },
-            db_path: self.path.as_ref().map(|p| p.display().to_string()),
+            db_path: self.get().ok().map(|db| db.db_path_display())
+                .or_else(|| self.path.as_ref().map(|p| p.display().to_string())),
         }
     }
 
@@ -99,10 +151,121 @@ impl StorageSlot {
     }
 }
 
+/// Checks known legacy Windows database locations under `app_data_dir` without
+/// opening, renaming, or modifying any file.
+pub fn detect_legacy_windows_db(app_data_dir: &Path) -> Option<PathBuf> {
+    let candidates = [
+        app_data_dir.join("crewsignal.db"),
+        app_data_dir.join("crewsignal-v0.2.db"),
+        app_data_dir.join("crewsignal-v0.1.db"),
+        app_data_dir.join("legacy").join("crewsignal.db"),
+    ];
+    candidates.into_iter().find(|p| p.is_file())
+}
+
+/// Creates a standalone, consistent SQLite snapshot of `source_path` at `dest_path`
+/// using `VACUUM INTO`. Never modifies `source_path` and refuses to overwrite `dest_path`.
+pub fn snapshot_sqlite_file_consistent(
+    source_path: &Path,
+    dest_path: &Path,
+) -> LegacySnapshotOutcome {
+    let source_display = source_path.display().to_string();
+    let dest_display = dest_path.display().to_string();
+
+    if !source_path.is_file() {
+        return LegacySnapshotOutcome {
+            status: "not_found".to_string(),
+            source_path: Some(source_display),
+            snapshot_path: None,
+            bytes_copied: None,
+            message: Some("No legacy database file was found at the expected location.".to_string()),
+        };
+    }
+
+    if dest_path.exists() {
+        return LegacySnapshotOutcome {
+            status: "already_exists".to_string(),
+            source_path: Some(source_display),
+            snapshot_path: Some(dest_display),
+            bytes_copied: std::fs::metadata(dest_path).ok().map(|m| m.len()),
+            message: Some("Snapshot destination already exists; existing file was left unchanged.".to_string()),
+        };
+    }
+
+    if let Some(parent) = dest_path.parent() {
+        if let Err(err) = std::fs::create_dir_all(parent) {
+            return LegacySnapshotOutcome {
+                status: "error".to_string(),
+                source_path: Some(source_display),
+                snapshot_path: Some(dest_display),
+                bytes_copied: None,
+                message: Some(format!("Could not prepare snapshot directory: {err}")),
+            };
+        }
+    }
+
+    let Some(dest_str) = dest_path.to_str() else {
+        return LegacySnapshotOutcome {
+            status: "error".to_string(),
+            source_path: Some(source_display),
+            snapshot_path: Some(dest_display),
+            bytes_copied: None,
+            message: Some("Snapshot path is not valid UTF-8.".to_string()),
+        };
+    };
+
+    let conn = match Connection::open_with_flags(source_path, OpenFlags::SQLITE_OPEN_READ_ONLY) {
+        Ok(c) => c,
+        Err(err) => {
+            return LegacySnapshotOutcome {
+                status: "error".to_string(),
+                source_path: Some(source_display),
+                snapshot_path: Some(dest_display),
+                bytes_copied: None,
+                message: Some(format!("Could not open source database read-only: {err}")),
+            };
+        }
+    };
+
+    if let Err(err) = conn.execute("VACUUM INTO ?1", params![dest_str]) {
+        return LegacySnapshotOutcome {
+            status: "error".to_string(),
+            source_path: Some(source_display),
+            snapshot_path: Some(dest_display),
+            bytes_copied: None,
+            message: Some(format!("Could not create consistent snapshot: {err}")),
+        };
+    }
+
+    let bytes_copied = std::fs::metadata(dest_path).ok().map(|m| m.len());
+    LegacySnapshotOutcome {
+        status: "created".to_string(),
+        source_path: Some(source_display),
+        snapshot_path: Some(dest_display),
+        bytes_copied,
+        message: Some("Consistent SQLite snapshot created without modifying the source file.".to_string()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use tempfile::tempdir;
+
+    #[test]
+    fn legacy_startup_keeps_source_unchanged_across_reopens() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("crewsignal.db");
+        Connection::open(&path).unwrap().execute_batch("CREATE TABLE profiles(id TEXT);").unwrap();
+        let original = std::fs::read(&path).unwrap();
+        for _ in 0..2 {
+            let slot = StorageSlot::open(Some(path.clone()), None);
+            assert!(slot.status().available);
+            assert!(slot.status().db_path.unwrap().ends_with("crewsignal-v1.db"));
+            assert!(dir.path().join("snapshots/crewsignal-pre-v1-snapshot.db").is_file());
+            assert_eq!(std::fs::read(&path).unwrap(), original);
+        }
+    }
 
     #[test]
     fn unreadable_database_leaves_file_untouched_and_reports_unavailable() {

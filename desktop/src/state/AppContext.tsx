@@ -28,7 +28,7 @@ import {
   type MetricSchedule,
   type PersonalReference,
   type ProfileConfig,
-} from "../shared/src";
+} from "@crewsignal/shared";
 import {
   browserMockBackend,
   buildDemoSeedInput,
@@ -516,6 +516,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       body_temperature: null,
       sleep: null,
       mood: null,
+      oxygen_saturation: null,
+      respiratory_rate: null,
+      fluid_intake: null,
+      physical_activity: null,
+      body_weight: null,
+      fatigue: null,
     };
     if (!snapshot || !activeProfile) return empty;
     const refs = snapshot.profileData.references;

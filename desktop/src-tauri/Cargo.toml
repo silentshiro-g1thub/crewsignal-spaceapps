@@ -1,7 +1,7 @@
 [package]
 name = "crewsignal-desktop"
-version = "0.1.0"
-description = "CrewSignal Windows Desktop Application — Spaceflight personal health monitoring research prototype"
+version = "1.0.0"
+description = "CrewSignal Desktop Application, Spaceflight personal health monitoring research prototype"
 authors = ["POP N' SEB"]
 edition = "2021"
 rust-version = "1.90"

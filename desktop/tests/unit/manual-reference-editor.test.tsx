@@ -1,7 +1,7 @@
 import React from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, cleanup } from '@testing-library/react';
-import { SIM_01_PROFILE, SIM_01_PREFERENCES, SIM_01_REFERENCES } from '../../src/shared/src';
+import { SIM_01_PROFILE, SIM_01_PREFERENCES, SIM_01_REFERENCES } from '@crewsignal/shared';
 import { SettingsRoute } from '../../src/routes/SettingsRoute';
 import { desktopBridge } from '../../src/bridge/desktopBridge';
 const mock=vi.hoisted(()=>({state:{} as any}));

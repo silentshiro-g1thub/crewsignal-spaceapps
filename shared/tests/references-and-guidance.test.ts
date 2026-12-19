@@ -393,7 +393,19 @@ describe('Controlled guidance, evidence registry, and Help registry', () => {
     expect(buildMetricInsight(metricId, params)).toBeNull();
     if (observation.canonical.kind === 'mood_ordinal' || metricId === 'mood') return;
 
-    const value = observation.canonical;
+    const canonical = observation.canonical;
+    const value =
+      canonical.kind === 'scalar'
+        ? { kind: 'scalar' as const, value: canonical.value }
+        : canonical.kind === 'blood_pressure'
+          ? {
+              kind: 'blood_pressure' as const,
+              systolic: canonical.systolic,
+              diastolic: canonical.diastolic,
+            }
+          : canonical.kind === 'sleep_duration'
+            ? { kind: 'sleep_duration' as const, durationMinutes: canonical.durationMinutes }
+            : null;
     const reference = {
       ...SIM_01_REFERENCES[0]!,
       referenceId: `guidance-reference-${metricId}`,
@@ -401,7 +413,7 @@ describe('Controlled guidance, evidence registry, and Help registry', () => {
       metricId,
       method: observation.method,
       context: observation.context,
-      unit: value.kind === 'scalar' ? value.unit : value.kind === 'blood_pressure' ? 'mmHg' : 'min',
+      unit: canonical.kind === 'scalar' ? canonical.unit : canonical.kind === 'blood_pressure' ? 'mmHg' : 'min',
       value,
     };
     const insight = buildMetricInsight(metricId, { ...params, reference });
@@ -453,7 +465,7 @@ describe('Controlled guidance, evidence registry, and Help registry', () => {
       expect(EVIDENCE_REGISTRY[context.sourceId]?.cachedAvailable).toBe(true);
       expect(context.text).toBeTruthy();
     }
-    expect(Object.keys(MEASUREMENT_RESEARCH)).toHaveLength(6);
+    expect(Object.keys(MEASUREMENT_RESEARCH)).toHaveLength(12);
   });
 
   it('preserves synthetic sleep and BP comparisons and default report scope with research cards enabled', () => {

@@ -7,7 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { SIM_01_PREFERENCES, buildBackupBundle } from "../../src/shared/src";
+import { SIM_01_PREFERENCES, buildBackupBundle } from "@crewsignal/shared";
 import {
   browserMockBackend,
   buildDemoSeedInput,
@@ -15,7 +15,7 @@ import {
   profileRecordToConfig,
 } from "../../src/bridge/desktopBridge";
 import { backupHistoryFrom } from "../../src/state/backupRestore";
-import { App } from "../../src/App";
+import { LegacyApp as App } from "../../src/LegacyApp";
 
 async function demoBackupJson(): Promise<string> {
   const snap = await desktopBridge.ensureDemoSeed(buildDemoSeedInput(false));

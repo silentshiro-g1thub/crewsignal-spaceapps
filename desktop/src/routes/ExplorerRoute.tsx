@@ -13,7 +13,7 @@ import {
   getObservedMissionDay,
   getReadingStatus,
   METRIC_DEFINITIONS,
-} from "../shared/src";
+} from "@crewsignal/shared";
 import { BodyExplorerVisual } from "../components/BodyExplorerVisual";
 import { ReadingStatusBadge } from "../components/ReadingStatusBadge";
 import { useTabList } from "../components/useTabList";
@@ -168,7 +168,7 @@ export function ExplorerRoute() {
                     const status = getReadingStatus(obs, cmp, evaluateMetricSchedule({
                       metricId,
                       latestObservation: obs,
-                      schedule: activeProfile.schedules[metricId],
+                      schedule: activeProfile.schedules[metricId] ?? null,
                       referenceNowUtc: currentReferenceNowUtc,
                     }));
                     const display = obs

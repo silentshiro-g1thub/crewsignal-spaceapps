@@ -1,6 +1,6 @@
 import { desktopBridge } from '../bridge/desktopBridge';
 import { useApp } from '../state/AppContext';
-import { EVIDENCE_REGISTRY, MEASUREMENT_EDUCATION_SECTIONS, MEASUREMENT_RESEARCH, type MetricDefinition } from '../shared/src';
+import { EVIDENCE_REGISTRY, MEASUREMENT_EDUCATION_SECTIONS, MEASUREMENT_RESEARCH, type MetricDefinition } from '@crewsignal/shared';
 
 export function MeasurementEducation({ definition, collapsible = false }: {
   definition: MetricDefinition;

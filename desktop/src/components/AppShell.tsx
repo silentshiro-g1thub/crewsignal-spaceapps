@@ -1,5 +1,5 @@
 import { ScheduledNotifications } from './ScheduledNotifications';
-import { getDueCheckIns } from '../shared/src';
+import { getDueCheckIns } from '@crewsignal/shared';
 import React, { useState } from "react";
 import {
   Activity,
@@ -15,7 +15,7 @@ import {
   Settings,
   X,
 } from "lucide-react";
-import { computeMissionDay, formatUtcTimeHHMM } from "../shared/src";
+import { computeMissionDay, formatUtcTimeHHMM } from "@crewsignal/shared";
 import { useApp, type AppRoute } from "../state/AppContext";
 
 const PRIMARY_NAV: ReadonlyArray<{

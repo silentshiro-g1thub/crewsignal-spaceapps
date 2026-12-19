@@ -4,7 +4,7 @@ import {
   METRIC_DEFINITIONS,
   type AppPreferences,
   type ReportBundle,
-} from "../shared/src";
+} from "@crewsignal/shared";
 
 interface PrintReportSheetProps {
   report: ReportBundle;

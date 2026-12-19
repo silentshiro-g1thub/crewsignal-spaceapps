@@ -5,8 +5,8 @@ import {
   READING_STATUSES,
   READING_STATUS_ORDER,
   type ReadingStatus,
-} from '../shared/src';
-import '../shared/tokens/reading-status.css';
+} from '@crewsignal/shared';
+import '../styles/reading-status.css';
 
 export function ReadingStatusBadge({ status, id }: { status: ReadingStatus; id?: string }) {
   const { label, icon } = READING_STATUSES[status];

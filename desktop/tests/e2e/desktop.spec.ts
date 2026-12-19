@@ -16,7 +16,7 @@ test.describe("CrewSignal Desktop E2E, Accessibility, Themes, Print & Scaling", 
     await expect(page.getByRole("heading", { name: "Getting started" })).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(page.getByRole("button", { name: "Help procedures and sources" })).toBeFocused();
-    const audit = await new AxeBuilder({ page }).include("#main-content")
+    const audit = await new AxeBuilder({ page: page as never }).include("#main-content")
       .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
     expect(audit.violations).toEqual([]);
     await page.keyboard.press("Tab");
@@ -48,7 +48,7 @@ test.describe("CrewSignal Desktop E2E, Accessibility, Themes, Print & Scaling", 
 
     for (const label of routesToCheck) {
       await page.getByRole("button", { name: label }).first().click();
-      const results = await new AxeBuilder({ page })
+      const results = await new AxeBuilder({ page: page as never })
         .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
         .analyze();
       const seriousOrCritical = results.violations.filter(
@@ -66,7 +66,7 @@ test.describe("CrewSignal Desktop E2E, Accessibility, Themes, Print & Scaling", 
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 
     await page.getByRole("button", { name: /^Overview$/i }).first().click();
-    const lightResults = await new AxeBuilder({ page })
+    const lightResults = await new AxeBuilder({ page: page as never })
       .withTags(["wcag2a", "wcag2aa", "wcag22aa"])
       .analyze();
     expect(
@@ -199,7 +199,7 @@ test.describe("CrewSignal Desktop E2E, Accessibility, Themes, Print & Scaling", 
       await page.getByRole("button", { name: themeChoice }).click();
       for (const routeName of [/^Overview$/i, /^Check-in$/i, /^Reports$/i, /^Settings$/i]) {
         await page.locator(".app-sidebar").getByRole("button", { name: routeName }).click();
-        const axeForced = await new AxeBuilder({ page })
+        const axeForced = await new AxeBuilder({ page: page as never })
           .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
           .analyze();
         expect(axeForced.violations).toEqual([]);

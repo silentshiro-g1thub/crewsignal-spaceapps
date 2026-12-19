@@ -14,7 +14,7 @@ import {
   CheckInEventSchema,
   ObservationSchema,
   PersonalReferenceSchema,
-} from "../../src/shared/src";
+} from "@crewsignal/shared";
 import { buildDemoSeedInput } from "../../src/bridge/desktopBridge";
 
 // The desktop tsconfig has no Node types; reach Node only when regenerating.

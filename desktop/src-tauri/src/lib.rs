@@ -14,16 +14,23 @@ use tauri::{Emitter, Manager, State, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
-use crate::storage::StorageSlot;
+use crate::storage::{
+    detect_legacy_windows_db, snapshot_sqlite_file_consistent, StorageSlot,
+};
 use crate::external::{detect_webview2_version, validate_external_https_url};
-use crate::files::{read_text_from_path, write_text_to_path};
+use crate::files::{
+    delete_vault_key_file, load_vault_key_file, read_text_from_path, store_vault_key_file,
+    write_text_to_path,
+};
 use crate::models::{
-    AppSnapshot, CommandError, CommitCheckInEventOutcome, CommitCheckInEventRequest,
+    AppSnapshot, AuditEventRecord, CommandError, CommitCheckInEventOutcome,
+    CommitCheckInEventRequest, CommitCheckInReceipt, CommitCheckInRequest,
     CommitCsvBatchOutcome, CommitCsvBatchRequest, CommitObservationOutcome,
     CommitObservationRequest, DeleteProfileOutcome, DiagnosticHooks, DraftGuardState,
-    FileReadOutcome, FileWriteOutcome, LookupCommitOutcome, ProfileBundleData, ProfileRecord,
-    ProfileSeedInput, RestoreBackupOutcome, RestoreBackupRequest, RuntimeEnvironmentInfo,
-    SaveDraftOutcome, StorageStatus,
+    FileReadOutcome, FileWriteOutcome, LegacySnapshotOutcome, LookupCommitOutcome,
+    ProfileBundleData, ProfileRecord, ProfileSeedInput, RestoreBackupOutcome,
+    RestoreBackupRequest, RuntimeEnvironmentInfo, SaveDraftOutcome, StorageStatus,
+    VaultKeyOutcome, WorkspaceBundleData, WorkspaceRecord,
 };
 
 struct AppState {
@@ -37,7 +44,7 @@ fn get_runtime_info(state: State<'_, AppState>) -> RuntimeEnvironmentInfo {
     let status = state.storage.status();
     let db = state.storage.get().ok();
     RuntimeEnvironmentInfo {
-        platform: "windows".to_string(),
+        platform: std::env::consts::OS.to_string(),
         arch: std::env::consts::ARCH.to_string(),
         app_version: env!("CARGO_PKG_VERSION").to_string(),
         webview2_version: detect_webview2_version(),
@@ -449,6 +456,184 @@ fn open_external_url(app: tauri::AppHandle, url: String) -> Result<(), CommandEr
         })
 }
 
+#[tauri::command]
+fn list_workspaces(
+    state: State<'_, AppState>,
+    profile_id: Option<String>,
+) -> Result<Vec<WorkspaceRecord>, CommandError> {
+    state.storage.get()?.list_workspaces(profile_id.as_deref())
+}
+
+#[tauri::command]
+fn save_workspace(
+    state: State<'_, AppState>,
+    workspace: WorkspaceRecord,
+) -> Result<WorkspaceRecord, CommandError> {
+    state.storage.get()?.save_workspace(&workspace)
+}
+
+#[tauri::command]
+fn wipe_workspace_data(
+    state: State<'_, AppState>,
+    workspace_id: String,
+) -> Result<bool, CommandError> {
+    state.storage.get()?.wipe_workspace_data(&workspace_id)
+}
+
+#[tauri::command]
+fn delete_workspace(
+    state: State<'_, AppState>,
+    workspace_id: String,
+) -> Result<bool, CommandError> {
+    state.storage.get()?.delete_workspace(&workspace_id)
+}
+
+#[tauri::command]
+fn load_workspace_bundle(
+    state: State<'_, AppState>,
+    workspace_id: String,
+) -> Result<WorkspaceBundleData, CommandError> {
+    state.storage.get()?.load_workspace_bundle(&workspace_id)
+}
+
+#[tauri::command]
+fn commit_checkin(
+    state: State<'_, AppState>,
+    request: CommitCheckInRequest,
+) -> Result<CommitCheckInReceipt, CommandError> {
+    state.storage.get()?.commit_checkin(&request)
+}
+
+#[tauri::command]
+fn get_operation_receipt(
+    state: State<'_, AppState>,
+    workspace_id: String,
+    operation_id: String,
+) -> Result<Option<CommitCheckInReceipt>, CommandError> {
+    state
+        .storage
+        .get()?
+        .get_operation_receipt(&workspace_id, &operation_id)
+}
+
+#[tauri::command]
+fn list_audit_events(
+    state: State<'_, AppState>,
+    workspace_id: String,
+) -> Result<Vec<AuditEventRecord>, CommandError> {
+    state.storage.get()?.list_audit_events(&workspace_id)
+}
+
+#[tauri::command]
+fn snapshot_legacy_db(app: tauri::AppHandle, snapshot_name: Option<String>) -> LegacySnapshotOutcome {
+    let app_data_dir = match app.path().app_data_dir() {
+        Ok(dir) => dir,
+        Err(err) => {
+            return LegacySnapshotOutcome {
+                status: "error".to_string(),
+                source_path: None,
+                snapshot_path: None,
+                bytes_copied: None,
+                message: Some(format!("App data directory could not be resolved: {err}")),
+            };
+        }
+    };
+
+    let Some(source_path) = detect_legacy_windows_db(&app_data_dir) else {
+        return LegacySnapshotOutcome {
+            status: "not_found".to_string(),
+            source_path: None,
+            snapshot_path: None,
+            bytes_copied: None,
+            message: Some("No legacy Windows database was detected.".to_string()),
+        };
+    };
+
+    let raw_name = snapshot_name.unwrap_or_else(|| "crewsignal-legacy-snapshot.db".to_string());
+    let safe_name = raw_name
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_' || *c == '.')
+        .collect::<String>();
+    let file_name = if safe_name.is_empty() || safe_name.contains("..") {
+        "crewsignal-legacy-snapshot.db".to_string()
+    } else {
+        safe_name
+    };
+    let dest_path = app_data_dir.join("snapshots").join(file_name);
+    snapshot_sqlite_file_consistent(&source_path, &dest_path)
+}
+
+fn vault_key_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    app.path()
+        .app_data_dir()
+        .map(|d| d.join("vault-keys"))
+        .map_err(|e| format!("App data directory could not be resolved: {e}"))
+}
+
+#[tauri::command]
+fn save_recovery(state: State<'_, AppState>, workspace_id: String, payload: Value) -> Result<(), CommandError> {
+    state.storage.get()?.save_recovery(workspace_id, payload)
+}
+
+#[tauri::command]
+fn vault_metadata(state: State<'_, AppState>) -> Result<Option<String>, CommandError> {
+    state.storage.get()?.vault_metadata()
+}
+
+#[tauri::command]
+fn vault_snapshot(state: State<'_, AppState>) -> Result<Vec<String>, CommandError> {
+    state.storage.get()?.vault_snapshot()
+}
+
+#[tauri::command]
+fn initialize_vault(state: State<'_, AppState>, original: Vec<String>, sealed: Vec<String>, metadata: String)
+    -> Result<(), CommandError> {
+    state.storage.get()?.initialize_vault(original, sealed, metadata)
+}
+
+#[tauri::command]
+fn store_vault_key(
+    app: tauri::AppHandle,
+    key_name: String,
+    secret_b64: String,
+) -> VaultKeyOutcome {
+    match vault_key_dir(&app) {
+        Ok(dir) => store_vault_key_file(&dir, &key_name, &secret_b64),
+        Err(msg) => VaultKeyOutcome {
+            status: "error".to_string(),
+            secret_b64: None,
+            backend: "memory-derived-no-keyfile".to_string(),
+            message: Some(msg),
+        },
+    }
+}
+
+#[tauri::command]
+fn load_vault_key(app: tauri::AppHandle, key_name: String) -> VaultKeyOutcome {
+    match vault_key_dir(&app) {
+        Ok(dir) => load_vault_key_file(&dir, &key_name),
+        Err(msg) => VaultKeyOutcome {
+            status: "error".to_string(),
+            secret_b64: None,
+            backend: "memory-derived-no-keyfile".to_string(),
+            message: Some(msg),
+        },
+    }
+}
+
+#[tauri::command]
+fn delete_vault_key(app: tauri::AppHandle, key_name: String) -> VaultKeyOutcome {
+    match vault_key_dir(&app) {
+        Ok(dir) => delete_vault_key_file(&dir, &key_name),
+        Err(msg) => VaultKeyOutcome {
+            status: "error".to_string(),
+            secret_b64: None,
+            backend: "memory-derived-no-keyfile".to_string(),
+            message: Some(msg),
+        },
+    }
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -532,6 +717,22 @@ pub fn run() {
             save_export_file,
             open_import_file,
             open_external_url,
+            list_workspaces,
+            save_workspace,
+            delete_workspace,
+            wipe_workspace_data,
+            load_workspace_bundle,
+            commit_checkin,
+            get_operation_receipt,
+            list_audit_events,
+            snapshot_legacy_db,
+            save_recovery,
+            vault_metadata,
+            vault_snapshot,
+            initialize_vault,
+            store_vault_key,
+            load_vault_key,
+            delete_vault_key,
         ])
         .run(tauri::generate_context!())
         .expect("error while running CrewSignal desktop application");

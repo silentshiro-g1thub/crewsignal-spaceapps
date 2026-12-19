@@ -11,7 +11,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { SIM_01_PREFERENCES, SIM_01_PROFILE_ID, buildBackupBundle } from "../../src/shared/src";
+import { SIM_01_PREFERENCES, SIM_01_PROFILE_ID, buildBackupBundle } from "@crewsignal/shared";
 import {
   browserMockBackend,
   buildDemoSeedInput,
@@ -19,7 +19,7 @@ import {
   profileRecordToConfig,
 } from "../../src/bridge/desktopBridge";
 import { backupHistoryFrom } from "../../src/state/backupRestore";
-import { App } from "../../src/App";
+import { LegacyApp as App } from "../../src/LegacyApp";
 
 const HOOKS_OFF = {
   simulateDraftRetentionFailure: false,

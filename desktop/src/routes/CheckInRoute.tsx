@@ -27,7 +27,7 @@ import {
   type MetricId,
   type Observation,
   type SleepType,
-} from "../shared/src";
+} from "@crewsignal/shared";
 import { desktopBridge } from "../bridge/desktopBridge";
 import { useApp } from "../state/AppContext";
 
@@ -468,7 +468,11 @@ export function CheckInRoute() {
                       : `${Math.floor(savedReceipt.observation.entered.durationMinutes / 60)}h ${(savedReceipt.observation.entered.durationMinutes % 60).toString().padStart(2, "0")}m`
                     : savedReceipt.observation.entered.kind === "mood_ordinal"
                       ? `${savedReceipt.observation.entered.score} / 5 · ${savedReceipt.observation.entered.label}`
-                      : `${savedReceipt.observation.entered.value} ${savedReceipt.observation.entered.unit}`}
+                      : savedReceipt.observation.entered.kind === "fatigue_ordinal"
+                        ? `${savedReceipt.observation.entered.score} / 5 · ${savedReceipt.observation.entered.label}`
+                        : savedReceipt.observation.entered.kind === "physical_activity"
+                          ? `${savedReceipt.observation.entered.minutes} min · ${savedReceipt.observation.entered.activityType}`
+                          : `${savedReceipt.observation.entered.value} ${savedReceipt.observation.entered.unit}`}
               </dd>
             </div>
             <div className="dl-row">

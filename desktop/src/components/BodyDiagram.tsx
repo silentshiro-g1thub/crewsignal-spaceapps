@@ -1,4 +1,4 @@
-import { BODY_SYSTEM_DEFINITIONS, type BodySystemId } from "../shared/src";
+import { BODY_SYSTEM_DEFINITIONS, type BodySystemId } from "@crewsignal/shared";
 
 interface BodyDiagramProps {
   selectedId: BodySystemId;

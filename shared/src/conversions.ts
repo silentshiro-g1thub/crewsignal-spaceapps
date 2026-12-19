@@ -1,14 +1,19 @@
 import {
   CONVERSION_RULE_VERSION,
   NEEDS_RECHECK_LABEL,
+  type ActivityType,
   type AppPreferences,
   type CheckInDraft,
+  type FluidUnit,
   type GlucoseUnit,
   type Observation,
   type TemperatureUnit,
+  type WeightUnit,
 } from './contracts';
 
 export const GLUCOSE_MMOL_TO_MGDL_FACTOR = 18.02 as const;
+export const FLUID_OZ_TO_ML = 29.5735 as const;
+export const LB_TO_KG = 0.45359237 as const;
 
 /**
  * Deterministic rounding helper avoiding binary floating-point representation artifacts.
@@ -127,6 +132,98 @@ export function convertTemperature(
 
 export function formatTemperatureUnitSymbol(unit: TemperatureUnit): string {
   return unit === 'C' ? '°C' : '°F';
+}
+
+export function convertFluidToMl(
+  value: number,
+  fromUnit: FluidUnit,
+): {
+  exact: number;
+  rounded1: number;
+  conversionVersion: typeof CONVERSION_RULE_VERSION;
+} {
+  if (!Number.isFinite(value) || value < 0) {
+    throw new RangeError(`Invalid fluid volume value: ${value}`);
+  }
+  const exact =
+    fromUnit === 'ml'
+      ? roundToDecimals(value, 6)
+      : fromUnit === 'l'
+        ? roundToDecimals(value * 1000, 6)
+        : roundToDecimals(value * FLUID_OZ_TO_ML, 6);
+  return {
+    exact,
+    rounded1: roundToDecimals(exact, 1),
+    conversionVersion: CONVERSION_RULE_VERSION,
+  };
+}
+
+export function convertMlToFluid(
+  ml: number,
+  toUnit: FluidUnit,
+): {
+  exact: number;
+  rounded1: number;
+  conversionVersion: typeof CONVERSION_RULE_VERSION;
+} {
+  if (!Number.isFinite(ml) || ml < 0) {
+    throw new RangeError(`Invalid fluid ml value: ${ml}`);
+  }
+  const exact =
+    toUnit === 'ml'
+      ? roundToDecimals(ml, 6)
+      : toUnit === 'l'
+        ? roundToDecimals(ml / 1000, 6)
+        : roundToDecimals(ml / FLUID_OZ_TO_ML, 6);
+  return {
+    exact,
+    rounded1: roundToDecimals(exact, 1),
+    conversionVersion: CONVERSION_RULE_VERSION,
+  };
+}
+
+export function convertWeightToKg(
+  value: number,
+  fromUnit: WeightUnit,
+): {
+  exact: number;
+  rounded1: number;
+  conversionVersion: typeof CONVERSION_RULE_VERSION;
+} {
+  if (!Number.isFinite(value) || value < 0) {
+    throw new RangeError(`Invalid body weight value: ${value}`);
+  }
+  const exact =
+    fromUnit === 'kg'
+      ? roundToDecimals(value, 6)
+      : roundToDecimals(value * LB_TO_KG, 6);
+  return {
+    exact,
+    rounded1: roundToDecimals(exact, 1),
+    conversionVersion: CONVERSION_RULE_VERSION,
+  };
+}
+
+export function convertKgToWeight(
+  kg: number,
+  toUnit: WeightUnit,
+): {
+  exact: number;
+  rounded1: number;
+  conversionVersion: typeof CONVERSION_RULE_VERSION;
+} {
+  if (!Number.isFinite(kg) || kg < 0) {
+    throw new RangeError(`Invalid body weight kg value: ${kg}`);
+  }
+  const exact =
+    toUnit === 'kg'
+      ? roundToDecimals(kg, 6)
+      : roundToDecimals(kg / LB_TO_KG, 6);
+  return {
+    exact,
+    rounded1: roundToDecimals(exact, 1),
+    conversionVersion: CONVERSION_RULE_VERSION,
+  };
 }
 
 export function formatReviewEquivalent(
@@ -332,9 +429,92 @@ function formatObservationValue(
     };
   }
 
-  // Scalar numeric metrics (heart_rate, blood_glucose, body_temperature)
+  if (observation.entered.kind === 'fatigue_ordinal') {
+    return {
+      primaryText: `${observation.entered.score} / 5`,
+      valueOnlyText: `${observation.entered.score} / 5`,
+      unitLabel: observation.entered.label,
+      enteredText: `${observation.entered.score} / 5 · ${observation.entered.label}`,
+      isConvertedDisplay: false,
+    };
+  }
+
+  if (observation.entered.kind === 'physical_activity') {
+    const minsFormatted = observation.entered.minutes.toFixed(observation.entered.precision);
+    const activityLabels: Record<ActivityType, string> = {
+      aerobic: 'Aerobic',
+      resistance: 'Resistance',
+      walking: 'Walking',
+      stretching: 'Stretching',
+      eva_prep: 'EVA prep',
+      other: 'Other',
+    };
+    const typeLabel = activityLabels[observation.entered.activityType];
+    return {
+      primaryText: `${minsFormatted} min`,
+      valueOnlyText: minsFormatted,
+      unitLabel: `min · ${typeLabel}`,
+      enteredText: `${minsFormatted} min · ${typeLabel}`,
+      isConvertedDisplay: false,
+    };
+  }
+
+  // Scalar numeric metrics
   const entered = observation.entered;
   const enteredFormatted = `${entered.value.toFixed(entered.precision)}`;
+
+  if (observation.metricId === 'fluid_intake') {
+    const enteredUnit = entered.unit as FluidUnit;
+    const targetUnit = displayUnits.fluid_intake ?? enteredUnit;
+    const enteredUnitLabel = enteredUnit === 'fl_oz' ? 'fl oz' : enteredUnit;
+    const enteredFull = `${enteredFormatted} ${enteredUnitLabel}`;
+    if (enteredUnit === targetUnit) {
+      return {
+        primaryText: enteredFull,
+        valueOnlyText: enteredFormatted,
+        unitLabel: enteredUnitLabel,
+        enteredText: enteredFull,
+        isConvertedDisplay: false,
+      };
+    }
+    const ml = convertFluidToMl(entered.value, enteredUnit).exact;
+    const converted = convertMlToFluid(ml, targetUnit);
+    const targetLabel = targetUnit === 'fl_oz' ? 'fl oz' : targetUnit;
+    const targetFormatted =
+      targetUnit === 'ml' ? Math.round(converted.exact).toString() : converted.rounded1.toFixed(1);
+    return {
+      primaryText: `${targetFormatted} ${targetLabel}`,
+      valueOnlyText: targetFormatted,
+      unitLabel: targetLabel,
+      enteredText: enteredFull,
+      isConvertedDisplay: true,
+    };
+  }
+
+  if (observation.metricId === 'body_weight') {
+    const enteredUnit = entered.unit as WeightUnit;
+    const targetUnit = displayUnits.body_weight ?? enteredUnit;
+    const enteredFull = `${enteredFormatted} ${enteredUnit}`;
+    if (enteredUnit === targetUnit) {
+      return {
+        primaryText: enteredFull,
+        valueOnlyText: enteredFormatted,
+        unitLabel: enteredUnit,
+        enteredText: enteredFull,
+        isConvertedDisplay: false,
+      };
+    }
+    const kg = convertWeightToKg(entered.value, enteredUnit).exact;
+    const converted = convertKgToWeight(kg, targetUnit);
+    const targetFormatted = converted.rounded1.toFixed(1);
+    return {
+      primaryText: `${targetFormatted} ${targetUnit}`,
+      valueOnlyText: targetFormatted,
+      unitLabel: targetUnit,
+      enteredText: enteredFull,
+      isConvertedDisplay: true,
+    };
+  }
 
   if (observation.metricId === 'body_temperature') {
     const enteredUnit = entered.unit as TemperatureUnit;

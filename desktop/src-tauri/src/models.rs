@@ -173,6 +173,8 @@ pub struct CommitCsvBatchOutcome {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RestoreBackupRequest {
+    #[serde(default)]
+    pub recovery: Vec<(String, Value)>,
     pub target_mode: String, // "separate_profile" | "replace_profile"
     pub target_profile_id: Option<String>,
     pub profile: ProfileRecord,
@@ -247,4 +249,112 @@ pub struct StorageStatus {
     pub message: Option<String>,
     pub detail: Option<String>,
     pub db_path: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceRecord {
+    pub workspace_id: String,
+    pub profile_id: String,
+    pub kind: String, // "everyday" | "mission" | "demo"
+    pub name: String,
+    pub timezone: String,
+    pub mission_name: Option<String>,
+    pub mission_start_utc: Option<String>,
+    pub mission_end_utc: Option<String>,
+    pub clock_version: i64,
+    pub created_at: String,
+    pub updated_at: String,
+    #[serde(default)]
+    pub archived: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quiet_hours: Option<Value>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommitCheckInReadingInput {
+    pub observation: Value,
+    pub expected_workspace_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommitCheckInSkipInput {
+    pub event_id: String,
+    pub metric: String,
+    pub kind: String, // "skipped" | "unavailable"
+    pub reason: Option<String>,
+    pub created_at: String,
+    pub value: Option<Value>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommitCheckInRequest {
+    pub workspace_id: String,
+    pub operation_id: String,
+    pub draft_id: Option<String>,
+    pub expected_revision: Option<i64>,
+    pub readings: Vec<CommitCheckInReadingInput>,
+    pub skipped: Vec<CommitCheckInSkipInput>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommitCheckInReceipt {
+    pub operation_id: String,
+    pub workspace_id: String,
+    pub committed_at: String,
+    pub observation_ids: Vec<String>,
+    pub skipped_event_ids: Vec<String>,
+    pub closed_draft_id: Option<String>,
+    pub audit_event_ids: Vec<String>,
+    pub replayed: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AuditEventRecord {
+    pub event_id: String,
+    pub workspace_id: String,
+    pub operation_id: String,
+    pub kind: String,
+    pub created_at: String,
+    pub payload_json: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceBundleData {
+    pub recovery: Vec<Value>,
+    pub corrections: Vec<Value>,
+    pub clock_history: Vec<Value>,
+    pub workspace: WorkspaceRecord,
+    pub observations: Vec<Value>,
+    pub drafts: Vec<Value>,
+    pub checkin_events: Vec<Value>,
+    pub personal_references: Vec<Value>,
+    pub schedules: Vec<Value>,
+    pub action_reviews: Vec<Value>,
+    pub audit_events: Vec<AuditEventRecord>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LegacySnapshotOutcome {
+    pub status: String, // "created" | "not_found" | "already_exists" | "error"
+    pub source_path: Option<String>,
+    pub snapshot_path: Option<String>,
+    pub bytes_copied: Option<u64>,
+    pub message: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultKeyOutcome {
+    pub status: String, // "stored" | "loaded" | "not_found" | "deleted" | "error"
+    pub secret_b64: Option<String>,
+    pub backend: String,
+    pub message: Option<String>,
 }

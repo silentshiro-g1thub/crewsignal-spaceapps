@@ -31,8 +31,8 @@ import {
   loadMappedBodyModel,
   type BodyModelView,
   type BodySystemId,
-} from "../../shared/src";
-import { BODY_MODEL_GLB_BASE64 } from "../../shared/src/bodyModelAsset";
+} from "@crewsignal/shared";
+import { BODY_MODEL_GLB_BASE64 } from "@crewsignal/shared/bodyModelAsset";
 
 export interface BodyModelColors {
   idle: string;

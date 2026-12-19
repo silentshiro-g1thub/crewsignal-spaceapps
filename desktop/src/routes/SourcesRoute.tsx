@@ -1,5 +1,5 @@
 import { ExternalLink, HardDrive } from "lucide-react";
-import { EVIDENCE_REGISTRY, EVIDENCE_LIST, METRIC_DEFINITIONS } from "../shared/src";
+import { EVIDENCE_REGISTRY, EVIDENCE_LIST, METRIC_DEFINITIONS } from "@crewsignal/shared";
 import { desktopBridge } from "../bridge/desktopBridge";
 import { useApp } from "../state/AppContext";
 

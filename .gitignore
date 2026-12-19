@@ -3,6 +3,15 @@ node_modules/
 .pnpm-store/
 .yarn/
 
+# Local workspaces & private notes
+.opencode/
+.codex/
+.claude/
+CLAUDE.md
+AGENTS.local.md
+/AGENTS.md
+*.local.md
+
 # Build outputs
 dist/
 build/
@@ -67,6 +76,7 @@ coverage/
 *crewsignal-report*.json
 *crewsignal-draft-recovery*.json
 !shared/fixtures/example-*.json
+!shared/fixtures/legacy/*.json
 backups/
 exports/
 

@@ -11,9 +11,9 @@ import {
   SIM_01_OBSERVATIONS,
   SIM_01_PROFILE,
   SIM_01_REFERENCES,
-} from "../../src/shared/src";
+} from "@crewsignal/shared";
 import { browserMockBackend, buildDemoSeedInput } from "../../src/bridge/desktopBridge";
-import { App } from "../../src/App";
+import { LegacyApp as App } from "../../src/LegacyApp";
 
 function resetMockStore() {
   browserMockBackend.setHooks({
@@ -40,7 +40,7 @@ describe("CrewSignal Desktop Canonical Vectors & UI Flows", () => {
     expect(pulse).toHaveAccessibleDescription("Differs from reference");
     expect(screen.getByRole("group", { name: /^Mood\b/ })).toHaveAccessibleDescription("No reference");
     expect(screen.getByRole("group", { name: "Blood glucose" })).toHaveAccessibleDescription("Not logged");
-    expect(document.querySelectorAll(".reading-cell[aria-describedby] .reading-status")).toHaveLength(6);
+    expect(document.querySelectorAll(".reading-cell[aria-describedby] .reading-status")).toHaveLength(12);
   });
 
   it("opens Getting started from Demo Overview and returns to a draft in Review", async () => {
@@ -132,7 +132,9 @@ describe("CrewSignal Desktop Canonical Vectors & UI Flows", () => {
 
     await screen.findByText(/11 observations across 5 of 6 types/i);
     expect(screen.getByText(/Offline ready/i)).toBeInTheDocument();
-    expect(screen.getByText(/Not recorded/i)).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("group", { name: "Blood glucose" })).getByText(/Not recorded/i),
+    ).toBeInTheDocument();
     expect(screen.getByText(/Sleep 5h 48m/i)).toBeInTheDocument();
 
     // Switch to Trends -> Data table to inspect padded 7h 06m Day 38 sleep

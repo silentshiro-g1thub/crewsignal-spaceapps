@@ -4,6 +4,7 @@ import {
   type MetricSchedule,
   type Observation,
   type PeriodTiming,
+  type QuietHours,
   type SleepType,
 } from './contracts';
 
@@ -353,5 +354,200 @@ export function evaluateMetricSchedule(params: {
     ageLabel,
     intervalHours: schedule.intervalHours,
     intervalLabel,
+  };
+}
+
+function getLocalDateTimeParts(
+  utcIso: string,
+  timeZone: string,
+): { year: string; month: string; day: string; hour: string; minute: string } {
+  const date = new Date(parseUtcMs(utcIso));
+  const formatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  });
+  const parts = formatter.formatToParts(date);
+  const pick = (type: Intl.DateTimeFormatPartTypes): string =>
+    parts.find((p) => p.type === type)?.value ?? '';
+  const rawHour = pick('hour');
+  return {
+    year: pick('year'),
+    month: pick('month'),
+    day: pick('day'),
+    // Some ICU builds emit "24" for midnight even with hourCycle h23.
+    hour: rawHour === '24' ? '00' : rawHour.padStart(2, '0'),
+    minute: pick('minute').padStart(2, '0'),
+  };
+}
+
+/**
+ * Formats a UTC ISO instant as a YYYY-MM-DD local calendar date in a named IANA timezone.
+ */
+export function formatLocalCalendarDate(utcIso: string, timeZone: string): string {
+  const { year, month, day } = getLocalDateTimeParts(utcIso, timeZone);
+  return `${year}-${month}-${day}`;
+}
+
+/**
+ * Formats a UTC ISO instant as a 24-hour HH:MM local wall-clock time in a named IANA timezone.
+ */
+export function formatLocalTimeHHMM(utcIso: string, timeZone: string): string {
+  const { hour, minute } = getLocalDateTimeParts(utcIso, timeZone);
+  return `${hour}:${minute}`;
+}
+
+export interface EverydayTimingResolution {
+  utcIso: string;
+  timeZone: string;
+  localDate: string;
+  localTimeHHMM: string;
+}
+
+export function resolveEverydayTiming(
+  utcIso: string,
+  timeZone: string,
+): EverydayTimingResolution {
+  const parts = getLocalDateTimeParts(utcIso, timeZone);
+  return {
+    utcIso,
+    timeZone,
+    localDate: `${parts.year}-${parts.month}-${parts.day}`,
+    localTimeHHMM: `${parts.hour}:${parts.minute}`,
+  };
+}
+
+export interface MissionTimingResolution {
+  utcIso: string;
+  missionStartUtc: string;
+  missionEndUtc?: string;
+  offsetDays: number;
+  missionDay: number;
+  label: string;
+  phase: 'pre_mission' | 'active' | 'post_mission';
+  utcTimeHHMM: string;
+}
+
+/**
+ * Resolves a UTC timestamp against a mission start (and optional mission end),
+ * producing pre-mission labels (`M-N`) and active/post-mission labels (`M+N`).
+ */
+export function resolveMissionTiming(
+  utcIso: string,
+  missionStartUtc: string,
+  missionEndUtc?: string,
+): MissionTimingResolution {
+  const tsMs = parseUtcMs(utcIso);
+  const startMs = parseUtcMs(missionStartUtc);
+  const offsetDays = Math.floor((tsMs - startMs) / MS_PER_DAY);
+  const isPreMission = offsetDays < 0;
+  const isPostMission =
+    missionEndUtc !== undefined && tsMs > parseUtcMs(missionEndUtc);
+  const phase: MissionTimingResolution['phase'] = isPreMission
+    ? 'pre_mission'
+    : isPostMission
+      ? 'post_mission'
+      : 'active';
+  const label = isPreMission ? `M${offsetDays}` : `M+${offsetDays}`;
+  const missionDay = isPreMission ? offsetDays : offsetDays + 1;
+
+  return {
+    utcIso,
+    missionStartUtc,
+    ...(missionEndUtc !== undefined ? { missionEndUtc } : {}),
+    offsetDays,
+    missionDay,
+    label,
+    phase,
+    utcTimeHHMM: formatUtcTimeHHMM(utcIso),
+  };
+}
+
+/**
+ * Returns true if `utcIso` falls inside the configured local quiet-hours window.
+ * Supports overnight wrap-around windows (for example 22:00 to 07:00).
+ */
+export function isWithinQuietHours(
+  utcIso: string,
+  timeZone: string,
+  quietHours: QuietHours,
+): boolean {
+  if (!quietHours.enabled) return false;
+  const start = parseHHMM(quietHours.startHHMM);
+  const end = parseHHMM(quietHours.endHHMM);
+  if (!start || !end) return false;
+
+  const localHHMM = parseHHMM(formatLocalTimeHHMM(utcIso, timeZone));
+  if (!localHHMM) return false;
+
+  const currentMin = localHHMM.hours * 60 + localHHMM.minutes;
+  const startMin = start.hours * 60 + start.minutes;
+  const endMin = end.hours * 60 + end.minutes;
+
+  if (startMin === endMin) return true;
+  if (startMin < endMin) {
+    return currentMin >= startMin && currentMin < endMin;
+  }
+  return currentMin >= startMin || currentMin < endMin;
+}
+
+export interface ReminderCatchUpResult {
+  action: 'not_due' | 'deliver_now' | 'defer_quiet_hours' | 'missed_stale';
+  overdueMinutes: number;
+  inQuietHours: boolean;
+  reason: string;
+}
+
+export function evaluateReminderCatchUp(params: {
+  dueAtUtc: string;
+  nowUtc: string;
+  timeZone: string;
+  quietHours?: QuietHours;
+  maxCatchUpMinutes?: number;
+}): ReminderCatchUpResult {
+  const dueMs = parseUtcMs(params.dueAtUtc);
+  const nowMs = parseUtcMs(params.nowUtc);
+  const overdueMinutes = Math.floor((nowMs - dueMs) / MS_PER_MINUTE);
+  const inQuietHours = params.quietHours
+    ? isWithinQuietHours(params.nowUtc, params.timeZone, params.quietHours)
+    : false;
+
+  if (overdueMinutes < 0) {
+    return {
+      action: 'not_due',
+      overdueMinutes: 0,
+      inQuietHours,
+      reason: 'Reminder is not due yet.',
+    };
+  }
+
+  const maxCatchUp = params.maxCatchUpMinutes ?? 12 * 60;
+  if (overdueMinutes > maxCatchUp) {
+    return {
+      action: 'missed_stale',
+      overdueMinutes,
+      inQuietHours,
+      reason: `Reminder is overdue by ${overdueMinutes} minutes (past ${maxCatchUp}-minute catch-up window).`,
+    };
+  }
+
+  if (inQuietHours) {
+    return {
+      action: 'defer_quiet_hours',
+      overdueMinutes,
+      inQuietHours: true,
+      reason: 'Deferred because local time is within quiet hours.',
+    };
+  }
+
+  return {
+    action: 'deliver_now',
+    overdueMinutes,
+    inQuietHours: false,
+    reason: overdueMinutes === 0 ? 'Reminder is due now.' : 'Catching up on missed reminder.',
   };
 }

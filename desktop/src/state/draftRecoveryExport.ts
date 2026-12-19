@@ -1,4 +1,4 @@
-import { buildDraftRecoveryBundle, type CheckInDraft } from "../shared/src";
+import { buildDraftRecoveryBundle, type CheckInDraft } from "@crewsignal/shared";
 import { desktopBridge } from "../bridge/desktopBridge";
 
 /**

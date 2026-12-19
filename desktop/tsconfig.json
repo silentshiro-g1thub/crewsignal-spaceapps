@@ -15,7 +15,10 @@
     "noUncheckedIndexedAccess": true,
     "noUnusedLocals": false,
     "noUnusedParameters": true,
-    "forceConsistentCasingInFileNames": true
+    "forceConsistentCasingInFileNames": true,
+    "paths": {
+      "@crewsignal/shared/bodyModelAsset": ["../shared/src/bodyModelAsset.ts"]
+    }
   },
   "include": ["src", "tests"]
 }

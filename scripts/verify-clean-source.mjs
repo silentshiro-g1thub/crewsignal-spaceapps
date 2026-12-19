@@ -4,7 +4,7 @@ import path from 'node:path';
 import { checkTargetParity } from '../shared/scripts/sync-to-targets.mjs';
 
 const SOURCE_ROOT = path.resolve(import.meta.dirname, '..');
-const TARGETS = ['desktop', 'mobile'];
+const LEGACY_TARGETS = ['desktop', 'mobile'];
 
 const REQUIRED_ROOT_FILES = [
   '.gitignore',
@@ -20,6 +20,9 @@ const REQUIRED_ROOT_FILES = [
 const IGNORED_DIRS = new Set([
   'node_modules',
   '.git',
+  '.opencode',
+  '.codex',
+  '.claude',
   'dist',
   'build',
   '.vite',
@@ -33,6 +36,11 @@ const IGNORED_DIRS = new Set([
   'playwright-report',
   'coverage',
   'release-artifacts',
+]);
+
+const IGNORED_REL_DIRS = new Set([
+  'packages/ui/dist',
+  'web/dist',
 ]);
 
 const TEXT_SCAN_EXTS = new Set([
@@ -55,6 +63,8 @@ const TEXT_SCAN_EXTS = new Set([
   '.txt',
   '.env',
 ]);
+
+const CODE_SCAN_EXTS = new Set(['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs']);
 
 const FORBIDDEN_SECRET_EXTS = [
   '.jks',
@@ -98,15 +108,85 @@ const SECRET_CONTENT_PATTERNS = [
   { label: 'Google API key', rx: /\bAIza[0-9A-Za-z\-_]{35}\b/ },
 ];
 
+const SHARED_FORBIDDEN_IMPORTS = [
+  { label: 'react', test: (s) => s === 'react' || s.startsWith('react/') },
+  { label: 'react-dom', test: (s) => s === 'react-dom' || s.startsWith('react-dom/') },
+  { label: '@tauri-apps/*', test: (s) => s.startsWith('@tauri-apps/') },
+  { label: 'indexeddb', test: (s) => /(?:^|\/)indexeddb(?:$|\/)/i.test(s) },
+  { label: 'rusqlite', test: (s) => s === 'rusqlite' || s.startsWith('rusqlite/') },
+  { label: 'better-sqlite3', test: (s) => s === 'better-sqlite3' || s.startsWith('better-sqlite3/') },
+  { label: 'node:fs', test: (s) => s === 'node:fs' || s.startsWith('node:fs/') },
+];
+
+const APPLICATION_FORBIDDEN_IMPORTS = [
+  { label: 'react', test: (s) => s === 'react' || s.startsWith('react/') },
+  { label: 'react-dom', test: (s) => s === 'react-dom' || s.startsWith('react-dom/') },
+  { label: '@tauri-apps/*', test: (s) => s.startsWith('@tauri-apps/') },
+  { label: 'indexeddb', test: (s) => /(?:^|\/)indexeddb(?:$|\/)/i.test(s) },
+  { label: 'rusqlite', test: (s) => s === 'rusqlite' || s.startsWith('rusqlite/') },
+  { label: 'better-sqlite3', test: (s) => s === 'better-sqlite3' || s.startsWith('better-sqlite3/') },
+];
+
+const VENDORED_SHARED_IMPORT_RX = /^\.\.?\/(?:.*\/)?shared(?:\/|$)/;
+
+const IMPORT_SPECIFIER_RX =
+  /(?:\b(?:import|export)\s+(?:type\s+)?(?:[^'";]+?\s+from\s+)?['"]([^'"]+)['"]|\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)|\brequire\s*\(\s*['"]([^'"]+)['"]\s*\))/g;
+
+function extractImportSpecifiers(text) {
+  const specifiers = [];
+  for (const match of text.matchAll(IMPORT_SPECIFIER_RX)) {
+    const spec = match[1] ?? match[2] ?? match[3];
+    if (spec) specifiers.push(spec);
+  }
+  return specifiers;
+}
+
+function checkArchitectureBoundaries(relPath, text) {
+  const violations = [];
+  const specifiers = extractImportSpecifiers(text);
+
+  if (relPath.startsWith('shared/src/')) {
+    for (const spec of specifiers) {
+      for (const rule of SHARED_FORBIDDEN_IMPORTS) {
+        if (rule.test(spec)) {
+          violations.push({ file: relPath, rule: `shared/src must not import ${rule.label} (found "${spec}")` });
+        }
+      }
+    }
+  } else if (relPath.startsWith('packages/application/src/')) {
+    for (const spec of specifiers) {
+      for (const rule of APPLICATION_FORBIDDEN_IMPORTS) {
+        if (rule.test(spec)) {
+          violations.push({
+            file: relPath,
+            rule: `packages/application/src must not import ${rule.label} (found "${spec}")`,
+          });
+        }
+      }
+    }
+  } else if (relPath.startsWith('desktop/src/')) {
+    for (const spec of specifiers) {
+      if (VENDORED_SHARED_IMPORT_RX.test(spec)) {
+        violations.push({
+          file: relPath,
+          rule: `desktop/src must not import vendored shared copy "${spec}" (use @crewsignal/shared)`,
+        });
+      }
+    }
+  }
+
+  return violations;
+}
+
 function walkFiles(dirPath, results = []) {
   if (!fs.existsSync(dirPath)) return results;
   for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
+    const fullPath = path.join(dirPath, entry.name);
+    const relPath = path.relative(SOURCE_ROOT, fullPath).replace(/\\/g, '/');
     if (entry.isDirectory()) {
-      if (IGNORED_DIRS.has(entry.name)) continue;
-      walkFiles(path.join(dirPath, entry.name), results);
+      if (IGNORED_DIRS.has(entry.name) || IGNORED_REL_DIRS.has(relPath)) continue;
+      walkFiles(fullPath, results);
     } else if (entry.isFile()) {
-      const fullPath = path.join(dirPath, entry.name);
-      const relPath = path.relative(SOURCE_ROOT, fullPath).replace(/\\/g, '/');
       results.push({ fullPath, relPath, name: entry.name });
     }
   }
@@ -116,13 +196,15 @@ function walkFiles(dirPath, results = []) {
 function isTargetCodeOrConfig(relPath) {
   return (
     relPath.startsWith('shared/') ||
+    relPath.startsWith('packages/') ||
+    relPath.startsWith('web/') ||
     relPath.startsWith('website/') ||
     relPath.startsWith('desktop/') ||
     relPath.startsWith('mobile/')
   );
 }
 
-function runChecks({ allowPendingTargets }) {
+function runChecks() {
   const missingRootFiles = [];
   for (const rel of REQUIRED_ROOT_FILES) {
     if (!fs.existsSync(path.join(SOURCE_ROOT, rel))) {
@@ -132,6 +214,7 @@ function runChecks({ allowPendingTargets }) {
 
   const allFiles = walkFiles(SOURCE_ROOT);
   const workspaceRefViolations = [];
+  const boundaryViolations = [];
   const forbiddenFiles = [];
   const secretHits = [];
   const licenseCheck = { ok: false, note: '' };
@@ -171,8 +254,16 @@ function runChecks({ allowPendingTargets }) {
 
     const text = fs.readFileSync(file.fullPath, 'utf8');
 
+    // Enforce monorepo architectural import boundaries
+    if (CODE_SCAN_EXTS.has(ext)) {
+      boundaryViolations.push(...checkArchitectureBoundaries(file.relPath, text));
+    }
+
+    const isLockfile =
+      file.relPath.endsWith('package-lock.json') || file.relPath.endsWith('pnpm-lock.yaml');
+
     // Scan codebases (excluding THIRD-PARTY-NOTICES / CREDITS prose) for ../docs or ../plan coupling
-    if (isTargetCodeOrConfig(file.relPath) && !file.relPath.endsWith('package-lock.json')) {
+    if (isTargetCodeOrConfig(file.relPath) && !isLockfile) {
       for (const { label, rx } of WORKSPACE_REF_PATTERNS) {
         if (rx.test(text)) {
           workspaceRefViolations.push({ file: file.relPath, rule: label });
@@ -180,7 +271,7 @@ function runChecks({ allowPendingTargets }) {
       }
     }
 
-    if (!file.relPath.endsWith('package-lock.json')) {
+    if (!isLockfile) {
       for (const { label, rx } of SECRET_CONTENT_PATTERNS) {
         if (rx.test(text)) {
           secretHits.push({ file: file.relPath, rule: label });
@@ -199,19 +290,17 @@ function runChecks({ allowPendingTargets }) {
     licenseCheck.note = 'LICENSE missing';
   }
 
+  // Legacy vendored target parity checks are non-blocking while desktop/src/shared is retired.
   const parityResults = [];
-  let parityOk = true;
-  for (const target of TARGETS) {
+  for (const target of LEGACY_TARGETS) {
     const targetSharedDir = path.join(SOURCE_ROOT, target, 'src', 'shared');
+    const relTargetDir = path.relative(SOURCE_ROOT, targetSharedDir).replace(/\\/g, '/');
     if (!fs.existsSync(targetSharedDir)) {
       parityResults.push({
         target,
-        status: 'pending',
-        targetSharedDir: path.relative(SOURCE_ROOT, targetSharedDir).replace(/\\/g, '/'),
+        status: 'skipped',
+        targetSharedDir: relTargetDir,
       });
-      if (!allowPendingTargets) {
-        parityOk = false;
-      }
       continue;
     }
     const report = checkTargetParity(targetSharedDir);
@@ -220,26 +309,23 @@ function runChecks({ allowPendingTargets }) {
       status: report.ok ? 'ok' : 'mismatch',
       ...report,
     });
-    if (!report.ok) {
-      parityOk = false;
-    }
   }
 
   const overallOk =
     missingRootFiles.length === 0 &&
     licenseCheck.ok &&
     workspaceRefViolations.length === 0 &&
+    boundaryViolations.length === 0 &&
     forbiddenFiles.length === 0 &&
-    secretHits.length === 0 &&
-    parityOk;
+    secretHits.length === 0;
 
   return {
     overallOk,
-    allowPendingTargets,
     scannedFileCount: allFiles.length,
     missingRootFiles,
     licenseCheck,
     workspaceRefViolations,
+    boundaryViolations,
     forbiddenFiles,
     secretHits,
     parityResults,
@@ -248,10 +334,9 @@ function runChecks({ allowPendingTargets }) {
 
 function main() {
   const args = process.argv.slice(2);
-  const allowPendingTargets = args.includes('--allow-pending-targets');
   const jsonOutput = args.includes('--json');
 
-  const result = runChecks({ allowPendingTargets });
+  const result = runChecks();
 
   if (jsonOutput) {
     console.log(JSON.stringify(result, null, 2));
@@ -268,6 +353,12 @@ function main() {
       console.log(`    * ${v.file}: ${v.rule}`);
     }
     console.log(
+      `- Architectural import boundaries: ${result.boundaryViolations.length === 0 ? 'OK (0 hits)' : `FAIL (${result.boundaryViolations.length} hits)`}`,
+    );
+    for (const b of result.boundaryViolations) {
+      console.log(`    * ${b.file}: ${b.rule}`);
+    }
+    console.log(
       `- Forbidden secret/signing/DB files: ${result.forbiddenFiles.length === 0 ? 'OK (0 hits)' : `FAIL (${result.forbiddenFiles.length} hits)`}`,
     );
     for (const f of result.forbiddenFiles) {
@@ -279,15 +370,15 @@ function main() {
     for (const s of result.secretHits) {
       console.log(`    * ${s.file}: ${s.rule}`);
     }
-    console.log(`- Shared-to-target parity (${allowPendingTargets ? 'allowing pending targets' : 'strict all targets'}):`);
+    console.log('- Legacy shared-to-target parity (non-blocking):');
     for (const p of result.parityResults) {
       if (p.status === 'ok') {
         console.log(`    * ${p.target}: OK (${p.totalExpected} files match SHA-256)`);
-      } else if (p.status === 'pending') {
-        console.log(`    * ${p.target}: PENDING (${p.targetSharedDir} not initialized yet)`);
+      } else if (p.status === 'skipped') {
+        console.log(`    * ${p.target}: SKIPPED (${p.targetSharedDir} retired/absent)`);
       } else {
         console.log(
-          `    * ${p.target}: MISMATCH (missing=${p.missing.length}, mismatches=${p.mismatches.length}, extra=${p.extra.length})`,
+          `    * ${p.target}: WARNING mismatch (missing=${p.missing.length}, mismatches=${p.mismatches.length}, extra=${p.extra.length})`,
         );
       }
     }

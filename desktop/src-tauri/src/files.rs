@@ -1,8 +1,10 @@
-use std::fs::{self, File};
+use std::fs::{self, File, OpenOptions};
 use std::io::{ErrorKind, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use crate::models::{FileReadOutcome, FileWriteOutcome};
+use crate::models::{FileReadOutcome, FileWriteOutcome, VaultKeyOutcome};
+
+const VAULT_KEY_BACKEND: &str = "memory-derived-no-keyfile";
 
 /// Write UTF-8 content to a user-selected destination path and fsync it before confirming.
 /// Never discards caller state on refusal/failure; returns structured native outcomes.
@@ -71,6 +73,117 @@ fn map_write_io_error(display_path: &str, err: std::io::Error) -> FileWriteOutco
         path: Some(display_path.to_string()),
         bytes_written: None,
         message: Some(err.to_string()),
+    }
+}
+
+fn validate_vault_key_path(key_dir: &Path, key_name: &str) -> Result<PathBuf, String> {
+    if key_name.is_empty()
+        || key_name.len() > 64
+        || !key_name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        return Err("Invalid vault key identifier.".to_string());
+    }
+    Ok(key_dir.join(format!("{key_name}.key")))
+}
+
+/// Refuses writing raw vault key material to a plaintext file on disk.
+/// CrewSignal derives session keys strictly in memory via PBKDF2-SHA256 + AES-256-GCM
+/// and only persists non-secret salt and verification metadata.
+pub fn store_vault_key_file(_key_dir: &Path, _key_name: &str, _secret_b64: &str) -> VaultKeyOutcome {
+    VaultKeyOutcome {
+        status: "unsupported".to_string(),
+        secret_b64: None,
+        backend: VAULT_KEY_BACKEND.to_string(),
+        message: Some(
+            "Refusing to persist raw vault key material in a plaintext keyfile. Use passphrase-derived in-memory keys instead.".to_string(),
+        ),
+    }
+}
+
+/// Loads a base64-encoded vault key from the platform-scoped app-data keyfile.
+pub fn load_vault_key_file(key_dir: &Path, key_name: &str) -> VaultKeyOutcome {
+    let path = match validate_vault_key_path(key_dir, key_name) {
+        Ok(p) => p,
+        Err(msg) => {
+            return VaultKeyOutcome {
+                status: "error".to_string(),
+                secret_b64: None,
+                backend: VAULT_KEY_BACKEND.to_string(),
+                message: Some(msg),
+            };
+        }
+    };
+
+    match fs::read_to_string(&path) {
+        Ok(content) => VaultKeyOutcome {
+            status: "loaded".to_string(),
+            secret_b64: Some(content.trim().to_string()),
+            backend: VAULT_KEY_BACKEND.to_string(),
+            message: None,
+        },
+        Err(err) if err.kind() == ErrorKind::NotFound => VaultKeyOutcome {
+            status: "not_found".to_string(),
+            secret_b64: None,
+            backend: VAULT_KEY_BACKEND.to_string(),
+            message: Some("No vault key is stored for this identifier.".to_string()),
+        },
+        Err(err) => VaultKeyOutcome {
+            status: "error".to_string(),
+            secret_b64: None,
+            backend: VAULT_KEY_BACKEND.to_string(),
+            message: Some(format!("Could not read vault key file: {err}")),
+        },
+    }
+}
+
+/// Zeroizes and deletes a stored vault keyfile.
+pub fn delete_vault_key_file(key_dir: &Path, key_name: &str) -> VaultKeyOutcome {
+    let path = match validate_vault_key_path(key_dir, key_name) {
+        Ok(p) => p,
+        Err(msg) => {
+            return VaultKeyOutcome {
+                status: "error".to_string(),
+                secret_b64: None,
+                backend: VAULT_KEY_BACKEND.to_string(),
+                message: Some(msg),
+            };
+        }
+    };
+
+    if !path.exists() {
+        return VaultKeyOutcome {
+            status: "not_found".to_string(),
+            secret_b64: None,
+            backend: VAULT_KEY_BACKEND.to_string(),
+            message: None,
+        };
+    }
+
+    if let Ok(meta) = fs::metadata(&path) {
+        let len = meta.len() as usize;
+        if len > 0 {
+            if let Ok(mut file) = OpenOptions::new().write(true).open(&path) {
+                let zeros = vec![0u8; len];
+                let _ = file.write_all(&zeros).and_then(|()| file.sync_all());
+            }
+        }
+    }
+
+    match fs::remove_file(&path) {
+        Ok(()) => VaultKeyOutcome {
+            status: "deleted".to_string(),
+            secret_b64: None,
+            backend: VAULT_KEY_BACKEND.to_string(),
+            message: Some("Vault key zeroized and removed.".to_string()),
+        },
+        Err(err) => VaultKeyOutcome {
+            status: "error".to_string(),
+            secret_b64: None,
+            backend: VAULT_KEY_BACKEND.to_string(),
+            message: Some(format!("Could not remove vault key file: {err}")),
+        },
     }
 }
 

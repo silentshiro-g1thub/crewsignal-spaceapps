@@ -113,7 +113,7 @@ describe('body model mapping', () => {
     expect(labels).toEqual([
       'Head: Sleep & cognition, Self-reported',
       'Chest: Cardiovascular, Manual observation',
-      'Limbs: Musculoskeletal, Not assessed',
+      'Limbs: Musculoskeletal, Activity log only',
     ]);
     expect(bodyModelSelectionCaption('immune_context')).toMatch(/Not assessed · Context only.*Whole-body context/);
   });

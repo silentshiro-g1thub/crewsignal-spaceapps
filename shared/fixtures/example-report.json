@@ -19,7 +19,13 @@
   ],
   "excludedMetricIds": [
     "blood_glucose",
-    "mood"
+    "mood",
+    "oxygen_saturation",
+    "respiratory_rate",
+    "fluid_intake",
+    "physical_activity",
+    "body_weight",
+    "fatigue"
   ],
   "includeNotes": false,
   "totalObservations": 10,

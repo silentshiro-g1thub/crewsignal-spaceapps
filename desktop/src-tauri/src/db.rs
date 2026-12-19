@@ -5,11 +5,12 @@ use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde_json::{json, Value};
 
 use crate::models::{
-    AppSnapshot, CommandError, CommitCheckInEventOutcome, CommitCheckInEventRequest,
+    AppSnapshot, AuditEventRecord, CommandError, CommitCheckInEventOutcome,
+    CommitCheckInEventRequest, CommitCheckInReceipt, CommitCheckInRequest,
     CommitCsvBatchOutcome, CommitCsvBatchRequest, CommitObservationOutcome,
     CommitObservationRequest, DeleteProfileOutcome, DiagnosticHooks, LookupCommitOutcome,
     ProfileBundleData, ProfileRecord, ProfileSeedInput, RestoreBackupOutcome,
-    RestoreBackupRequest, SaveDraftOutcome,
+    RestoreBackupRequest, SaveDraftOutcome, WorkspaceBundleData, WorkspaceRecord,
 };
 
 const SCHEMA_SQL: &str = r#"
@@ -40,6 +41,13 @@ CREATE TABLE IF NOT EXISTS profile_clock_history (
     timezone TEXT NOT NULL,
     changed_at TEXT NOT NULL,
     payload_json TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS recovery (
+    profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    id TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    PRIMARY KEY (profile_id, id)
 );
 
 CREATE TABLE IF NOT EXISTS observations (
@@ -125,6 +133,49 @@ CREATE TABLE IF NOT EXISTS schedules (
     payload_json TEXT NOT NULL,
     PRIMARY KEY (profile_id, metric)
 );
+
+CREATE TABLE IF NOT EXISTS workspaces (
+    workspace_id TEXT PRIMARY KEY,
+    profile_id TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('everyday', 'mission', 'demo')),
+    name TEXT NOT NULL,
+    timezone TEXT NOT NULL,
+    mission_name TEXT,
+    mission_start_utc TEXT,
+    mission_end_utc TEXT,
+    clock_version INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    archived INTEGER NOT NULL DEFAULT 0,
+    payload_json TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_workspaces_profile
+    ON workspaces(profile_id);
+
+CREATE TABLE IF NOT EXISTS operation_receipts (
+    workspace_id TEXT NOT NULL,
+    operation_id TEXT NOT NULL,
+    committed_at TEXT NOT NULL,
+    receipt_json TEXT NOT NULL,
+    PRIMARY KEY (workspace_id, operation_id)
+);
+
+"#;
+
+const AUDIT_SCHEMA: &str = r#"
+CREATE TABLE IF NOT EXISTS audit_events (
+    event_id TEXT NOT NULL,
+    workspace_id TEXT NOT NULL,
+    operation_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    PRIMARY KEY (workspace_id, event_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_audit_events_workspace
+    ON audit_events(workspace_id, created_at);
 "#;
 
 pub struct Database {
@@ -205,7 +256,65 @@ impl Database {
             )
         })?;
 
+        let legacy: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('audit_events') WHERE name='workspace_id' AND pk=0)",
+            [], |row| row.get(0),
+        ).map_err(map_sqlite_err)?;
+        let tx = conn.unchecked_transaction().map_err(map_sqlite_err)?;
+        if legacy {
+            tx.execute_batch("DROP INDEX IF EXISTS idx_audit_events_workspace;
+                ALTER TABLE audit_events RENAME TO legacy_audit_events;").map_err(map_sqlite_err)?;
+        }
+        tx.execute_batch(AUDIT_SCHEMA).map_err(map_sqlite_err)?;
+        if legacy {
+            tx.execute_batch("INSERT INTO audit_events SELECT * FROM legacy_audit_events;
+                DROP TABLE legacy_audit_events;").map_err(map_sqlite_err)?;
+        }
+        tx.commit().map_err(map_sqlite_err)?;
         Ok(journal_mode)
+    }
+
+    pub fn vault_metadata(&self) -> Result<Option<String>, CommandError> {
+        self.lock_conn()?.query_row("SELECT value FROM meta WHERE key='vault_v1'",
+            [], |r| r.get(0)).optional().map_err(map_sqlite_err)
+    }
+
+    pub fn save_recovery(&self, workspace_id: String, payload: Value) -> Result<(), CommandError> {
+        let conn = self.lock_conn()?;
+        conn.execute("INSERT INTO recovery(profile_id,id,payload_json) VALUES (?1,'legacy',?2)",
+            params![workspace_id, payload.to_string()]).map_err(map_sqlite_err)?;
+        Ok(())
+    }
+
+    pub fn vault_snapshot(&self) -> Result<Vec<String>, CommandError> {
+        let conn = self.lock_conn()?;
+        vault_rows(&conn)
+    }
+
+    pub fn initialize_vault(&self, original: Vec<String>, sealed: Vec<String>, metadata: String)
+        -> Result<(), CommandError> {
+        let mut conn = self.lock_conn()?;
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(map_sqlite_err)?;
+        if original.len() != sealed.len() || vault_rows(&tx)? != original {
+            return Err(CommandError::new("VAULT_CONFLICT", "Data changed during vault setup. Retry."));
+        }
+        let mut values = sealed.iter();
+        for (table, column) in VAULT_COLUMNS {
+            let mut stmt = tx.prepare(&format!("SELECT rowid FROM {table} ORDER BY rowid")).map_err(map_sqlite_err)?;
+            let ids = stmt.query_map([], |r| r.get::<_, i64>(0)).map_err(map_sqlite_err)?
+                .collect::<Result<Vec<_>, _>>().map_err(map_sqlite_err)?;
+            for id in ids {
+                let value = values.next().ok_or_else(|| CommandError::new("VAULT_CONFLICT", "Missing sealed record."))?;
+                let parsed: Value = serde_json::from_str(value).map_err(map_json_err)?;
+                if !parsed["__encryptedEnvelope"].is_object() {
+                    return Err(CommandError::new("VAULT_INVALID", "Expected encrypted payload."));
+                }
+                tx.execute(&format!("UPDATE {table} SET {column}=?1 WHERE rowid=?2"),
+                    params![value, id]).map_err(map_sqlite_err)?;
+            }
+        }
+        tx.execute("INSERT INTO meta (key,value) VALUES ('vault_v1',?1)", params![metadata]).map_err(map_sqlite_err)?;
+        tx.commit().map_err(map_sqlite_err)
     }
 
     pub fn db_path_display(&self) -> String {
@@ -1319,7 +1428,7 @@ impl Database {
                 insert_profile_row_tx(&tx, &target_profile)?;
                 false
             }
-            "replace_profile" => {
+            "merge_profile" | "replace_profile" => {
                 let target_id = req.target_profile_id.as_deref().ok_or_else(|| {
                     CommandError::new(
                         "RESTORE_TARGET_REQUIRED",
@@ -1353,26 +1462,32 @@ impl Database {
                     ));
                 }
                 target_profile.id = target_id.to_string();
-                delete_profile_children_tx(&tx, target_id)?;
-                tx.execute(
-                    "UPDATE profiles
-                     SET mode = ?2, alias = ?3, mission_id = ?4, epoch_utc = ?5, timezone = ?6,
-                         clock_version = ?7, snapshot_utc = ?8, updated_at = ?9, settings_json = ?10
-                     WHERE id = ?1",
-                    params![
-                        target_profile.id,
-                        target_profile.mode,
-                        target_profile.alias,
-                        target_profile.mission_id,
-                        target_profile.epoch_utc,
-                        target_profile.timezone,
-                        target_profile.clock_version,
-                        target_profile.snapshot_utc,
-                        target_profile.updated_at,
-                        target_profile.settings.to_string(),
-                    ],
-                )
-                .map_err(map_sqlite_err)?;
+                if req.target_mode != "merge_profile" {
+                    delete_profile_children_tx(&tx, target_id)?;
+                    tx.execute("DELETE FROM operation_receipts WHERE workspace_id = ?1", params![target_id])
+                        .map_err(map_sqlite_err)?;
+                    tx.execute("DELETE FROM audit_events WHERE workspace_id = ?1", params![target_id])
+                        .map_err(map_sqlite_err)?;
+                    tx.execute(
+                        "UPDATE profiles
+                         SET mode = ?2, alias = ?3, mission_id = ?4, epoch_utc = ?5, timezone = ?6,
+                             clock_version = ?7, snapshot_utc = ?8, updated_at = ?9, settings_json = ?10
+                         WHERE id = ?1",
+                        params![
+                            target_profile.id,
+                            target_profile.mode,
+                            target_profile.alias,
+                            target_profile.mission_id,
+                            target_profile.epoch_utc,
+                            target_profile.timezone,
+                            target_profile.clock_version,
+                            target_profile.snapshot_utc,
+                            target_profile.updated_at,
+                            target_profile.settings.to_string(),
+                        ],
+                    )
+                    .map_err(map_sqlite_err)?;
+                }
                 true
             }
             other => {
@@ -1384,14 +1499,29 @@ impl Database {
             }
         };
 
+        let merge = req.target_mode == "merge_profile";
+        let mut observation_count = 0;
+        let insert = |sql: &str| if merge { format!("{sql} ON CONFLICT DO NOTHING") } else { sql.to_owned() };
         for obs in &req.observations {
             let obs_id = str_any(obs, &["observationId", "id"])?;
             let metric = str_any(obs, &["metricId", "metric"])?;
+            if merge && tx.query_row("SELECT EXISTS(SELECT 1 FROM observations WHERE profile_id=?1 AND id=?2)",
+                params![target_profile.id, obs_id], |row| row.get::<_, bool>(0)).map_err(map_sqlite_err)? {
+                continue;
+            }
+            observation_count += 1;
             insert_observation_tx(&tx, &target_profile.id, None, None, obs, &obs_id, &metric)?;
         }
 
+        for (id, payload) in &req.recovery {
+            tx.execute(&insert("INSERT INTO recovery(profile_id,id,payload_json) VALUES (?1,?2,?3)"),
+                params![target_profile.id, id, payload.to_string()]).map_err(map_sqlite_err)?;
+        }
         for corr in &req.corrections {
             let obs_id = str_field(corr, "observationId")?;
+            if merge && tx.query_row("SELECT EXISTS(SELECT 1 FROM observation_corrections WHERE profile_id=?1 AND observation_id=?2 AND corrected_at=?3)",
+                params![target_profile.id, obs_id, corr.get("correctedAt").and_then(Value::as_str).unwrap_or(&target_profile.updated_at)],
+                |r| r.get::<_, bool>(0)).map_err(map_sqlite_err)? { continue; }
             let reason = corr
                 .get("reason")
                 .and_then(|v| v.as_str())
@@ -1426,8 +1556,8 @@ impl Database {
                 .and_then(|v| v.as_str())
                 .unwrap_or(&target_profile.created_at);
             tx.execute(
-                "INSERT INTO checkin_events (profile_id, id, kind, metric, created_at, payload_json)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                &insert("INSERT INTO checkin_events (profile_id, id, kind, metric, created_at, payload_json)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)"),
                 params![target_profile.id, id, kind, metric, created_at, ev.to_string()],
             )
             .map_err(map_sqlite_err)?;
@@ -1442,8 +1572,8 @@ impl Database {
                 .and_then(|v| v.as_str())
                 .unwrap_or(&target_profile.created_at);
             tx.execute(
-                "INSERT INTO personal_references (profile_id, id, metric, version, created_at, payload_json)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                &insert("INSERT INTO personal_references (profile_id, id, metric, version, created_at, payload_json)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)"),
                 params![
                     target_profile.id,
                     id,
@@ -1464,8 +1594,8 @@ impl Database {
                 .and_then(|v| v.as_str())
                 .unwrap_or(&target_profile.updated_at);
             tx.execute(
-                "INSERT INTO action_reviews (profile_id, id, action_id, reviewed_at, payload_json)
-                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                &insert("INSERT INTO action_reviews (profile_id, id, action_id, reviewed_at, payload_json)
+                 VALUES (?1, ?2, ?3, ?4, ?5)"),
                 params![
                     target_profile.id,
                     id,
@@ -1484,8 +1614,8 @@ impl Database {
                 .and_then(|v| v.as_str())
                 .unwrap_or(&target_profile.updated_at);
             tx.execute(
-                "INSERT INTO schedules (profile_id, metric, updated_at, payload_json)
-                 VALUES (?1, ?2, ?3, ?4)",
+                &insert("INSERT INTO schedules (profile_id, metric, updated_at, payload_json)
+                 VALUES (?1, ?2, ?3, ?4)"),
                 params![target_profile.id, metric, updated_at, sched.to_string()],
             )
             .map_err(map_sqlite_err)?;
@@ -1496,6 +1626,8 @@ impl Database {
                 .get("clockVersion")
                 .and_then(|v| v.as_i64())
                 .unwrap_or(target_profile.clock_version);
+            if merge && tx.query_row("SELECT EXISTS(SELECT 1 FROM profile_clock_history WHERE profile_id=?1 AND clock_version=?2)",
+                params![target_profile.id, clock_version], |r| r.get::<_, bool>(0)).map_err(map_sqlite_err)? { continue; }
             let epoch_utc = clk
                 .get("epochUtc")
                 .and_then(|v| v.as_str())
@@ -1537,7 +1669,6 @@ impl Database {
         )
         .map_err(map_sqlite_err)?;
 
-        let observation_count = req.observations.len();
         tx.commit().map_err(map_sqlite_err)?;
 
         Ok(RestoreBackupOutcome {
@@ -1648,6 +1779,683 @@ impl Database {
         let conn = self.lock_conn()?;
         load_profile_bundle_conn(&conn, profile_id)
     }
+
+    pub fn list_workspaces(
+        &self,
+        profile_id: Option<&str>,
+    ) -> Result<Vec<WorkspaceRecord>, CommandError> {
+        let conn = self.lock_conn()?;
+        let raw_rows: Vec<String> = match profile_id {
+            Some(pid) => {
+                let mut stmt = conn
+                    .prepare(
+                        "SELECT payload_json FROM workspaces
+                         WHERE profile_id = ?1
+                         ORDER BY created_at ASC, workspace_id ASC",
+                    )
+                    .map_err(map_sqlite_err)?;
+                let collected = stmt
+                    .query_map(params![pid], |row| row.get::<_, String>(0))
+                    .map_err(map_sqlite_err)?
+                    .collect::<Result<Vec<_>, _>>()
+                    .map_err(map_sqlite_err)?;
+                collected
+            }
+            None => {
+                let mut stmt = conn
+                    .prepare(
+                        "SELECT payload_json FROM workspaces
+                         ORDER BY created_at ASC, workspace_id ASC",
+                    )
+                    .map_err(map_sqlite_err)?;
+                let collected = stmt
+                    .query_map([], |row| row.get::<_, String>(0))
+                    .map_err(map_sqlite_err)?
+                    .collect::<Result<Vec<_>, _>>()
+                    .map_err(map_sqlite_err)?;
+                collected
+            }
+        };
+
+        let mut out = Vec::with_capacity(raw_rows.len());
+        for raw in raw_rows {
+            let record: WorkspaceRecord = serde_json::from_str(&raw).map_err(map_json_err)?;
+            out.push(record);
+        }
+        Ok(out)
+    }
+
+    pub fn save_workspace(
+        &self,
+        workspace: &WorkspaceRecord,
+    ) -> Result<WorkspaceRecord, CommandError> {
+        if workspace.workspace_id.trim().is_empty() || workspace.profile_id.trim().is_empty() {
+            return Err(CommandError::new(
+                "MISSING_REQUIRED_FIELD",
+                "Workspace requires non-empty workspaceId and profileId.",
+            ));
+        }
+        match workspace.kind.as_str() {
+            "everyday" | "mission" | "demo" => {}
+            other => {
+                return Err(CommandError::with_detail(
+                    "INVALID_WORKSPACE_KIND",
+                    "Workspace kind must be everyday, mission, or demo.",
+                    other,
+                ));
+            }
+        }
+
+        let payload_json = serde_json::to_string(workspace).map_err(map_json_err)?;
+        let archived_int: i64 = if workspace.archived { 1 } else { 0 };
+
+        let mut conn = self.lock_conn()?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(map_sqlite_err)?;
+
+        tx.execute(
+            "INSERT INTO workspaces (
+                workspace_id, profile_id, kind, name, timezone,
+                mission_name, mission_start_utc, mission_end_utc,
+                clock_version, created_at, updated_at, archived, payload_json
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+             ON CONFLICT(workspace_id) DO UPDATE SET
+                profile_id = excluded.profile_id,
+                kind = excluded.kind,
+                name = excluded.name,
+                timezone = excluded.timezone,
+                mission_name = excluded.mission_name,
+                mission_start_utc = excluded.mission_start_utc,
+                mission_end_utc = excluded.mission_end_utc,
+                clock_version = excluded.clock_version,
+                updated_at = excluded.updated_at,
+                archived = excluded.archived,
+                payload_json = excluded.payload_json",
+            params![
+                workspace.workspace_id,
+                workspace.profile_id,
+                workspace.kind,
+                workspace.name,
+                workspace.timezone,
+                workspace.mission_name,
+                workspace.mission_start_utc,
+                workspace.mission_end_utc,
+                workspace.clock_version,
+                workspace.created_at,
+                workspace.updated_at,
+                archived_int,
+                payload_json,
+            ],
+        )
+        .map_err(map_sqlite_err)?;
+
+        ensure_workspace_profile_fk_tx(&tx, workspace)?;
+        tx.commit().map_err(map_sqlite_err)?;
+        Ok(workspace.clone())
+    }
+
+    pub fn delete_workspace(&self, workspace_id: &str) -> Result<bool, CommandError> {
+        self.remove_workspace(workspace_id, false)
+    }
+
+    pub fn wipe_workspace_data(&self, workspace_id: &str) -> Result<bool, CommandError> {
+        self.remove_workspace(workspace_id, true)
+    }
+
+    fn remove_workspace(&self, workspace_id: &str, keep_workspace: bool) -> Result<bool, CommandError> {
+        let mut conn = self.lock_conn()?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(map_sqlite_err)?;
+
+        tx.execute(
+            "DELETE FROM audit_events WHERE workspace_id = ?1",
+            params![workspace_id],
+        )
+        .map_err(map_sqlite_err)?;
+        tx.execute(
+            "DELETE FROM operation_receipts WHERE workspace_id = ?1",
+            params![workspace_id],
+        )
+        .map_err(map_sqlite_err)?;
+        for table in [
+            "recovery",
+            "observation_corrections",
+            "observations",
+            "drafts",
+            "checkin_events",
+            "personal_references",
+            "action_reviews",
+            "import_batches",
+            "schedules",
+            "profile_clock_history",
+        ] {
+            let sql = format!("DELETE FROM {table} WHERE profile_id = ?1");
+            tx.execute(&sql, params![workspace_id])
+                .map_err(map_sqlite_err)?;
+        }
+        if keep_workspace {
+            tx.commit().map_err(map_sqlite_err)?;
+            return Ok(true);
+        }
+        tx.execute("DELETE FROM profiles WHERE id = ?1", params![workspace_id])
+            .map_err(map_sqlite_err)?;
+        let deleted = tx
+            .execute(
+                "DELETE FROM workspaces WHERE workspace_id = ?1",
+                params![workspace_id],
+            )
+            .map_err(map_sqlite_err)?;
+
+        tx.commit().map_err(map_sqlite_err)?;
+        Ok(deleted > 0)
+    }
+
+    pub fn load_workspace_bundle(
+        &self,
+        workspace_id: &str,
+    ) -> Result<WorkspaceBundleData, CommandError> {
+        let hooks = self.get_hooks();
+        if hooks.simulate_log_read_failure {
+            return Err(CommandError::new(
+                "LOG_UNAVAILABLE",
+                "Stored workspace records could not be checked.",
+            ));
+        }
+        let conn = self.lock_conn()?;
+        let ws_raw: Option<String> = conn
+            .query_row(
+                "SELECT payload_json FROM workspaces WHERE workspace_id = ?1",
+                params![workspace_id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(map_sqlite_err)?;
+
+        let Some(ws_json) = ws_raw else {
+            return Err(CommandError::with_detail(
+                "WORKSPACE_NOT_FOUND",
+                "Requested workspace does not exist in local storage.",
+                workspace_id,
+            ));
+        };
+        let workspace: WorkspaceRecord = serde_json::from_str(&ws_json).map_err(map_json_err)?;
+
+        let observations = query_json_rows(
+            &conn,
+            "SELECT payload_json FROM observations WHERE profile_id = ?1 ORDER BY created_at ASC, id ASC",
+            workspace_id,
+        )?;
+        let drafts = query_json_rows(
+            &conn,
+            "SELECT payload_json FROM drafts WHERE profile_id = ?1 ORDER BY updated_at DESC, id ASC",
+            workspace_id,
+        )?;
+        let checkin_events = query_json_rows(
+            &conn,
+            "SELECT payload_json FROM checkin_events WHERE profile_id = ?1 ORDER BY created_at ASC, id ASC",
+            workspace_id,
+        )?;
+        let personal_references = query_json_rows(
+            &conn,
+            "SELECT payload_json FROM personal_references WHERE profile_id = ?1 ORDER BY metric ASC, version ASC",
+            workspace_id,
+        )?;
+        let schedules = query_json_rows(
+            &conn,
+            "SELECT payload_json FROM schedules WHERE profile_id = ?1 ORDER BY metric ASC",
+            workspace_id,
+        )?;
+        let action_reviews = query_json_rows(
+            &conn,
+            "SELECT payload_json FROM action_reviews WHERE profile_id = ?1 ORDER BY reviewed_at ASC, id ASC",
+            workspace_id,
+        )?;
+        let audit_events = query_audit_events_conn(&conn, workspace_id)?;
+
+        Ok(WorkspaceBundleData {
+            recovery: query_json_rows(&conn, "SELECT payload_json FROM recovery WHERE profile_id=?1 ORDER BY id", workspace_id)?,
+            corrections: query_corrections(&conn, workspace_id)?,
+            clock_history: query_json_rows(&conn,
+                "SELECT payload_json FROM profile_clock_history WHERE profile_id = ?1 ORDER BY clock_version ASC",
+                workspace_id)?,
+
+            workspace,
+            observations,
+            drafts,
+            checkin_events,
+            personal_references,
+            schedules,
+            action_reviews,
+            audit_events,
+        })
+    }
+
+    pub fn get_operation_receipt(
+        &self,
+        workspace_id: &str,
+        operation_id: &str,
+    ) -> Result<Option<CommitCheckInReceipt>, CommandError> {
+        let conn = self.lock_conn()?;
+        let raw: Option<String> = conn
+            .query_row(
+                "SELECT receipt_json FROM operation_receipts
+                 WHERE workspace_id = ?1 AND operation_id = ?2",
+                params![workspace_id, operation_id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(map_sqlite_err)?;
+
+        match raw {
+            Some(json_str) => {
+                let mut receipt: CommitCheckInReceipt =
+                    serde_json::from_str(&json_str).map_err(map_json_err)?;
+                receipt.replayed = true;
+                Ok(Some(receipt))
+            }
+            None => Ok(None),
+        }
+    }
+
+    pub fn list_audit_events(
+        &self,
+        workspace_id: &str,
+    ) -> Result<Vec<AuditEventRecord>, CommandError> {
+        let conn = self.lock_conn()?;
+        query_audit_events_conn(&conn, workspace_id)
+    }
+
+    pub fn commit_checkin(
+        &self,
+        req: &CommitCheckInRequest,
+    ) -> Result<CommitCheckInReceipt, CommandError> {
+        let hooks = self.get_hooks();
+        let mut conn = self.lock_conn()?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(map_sqlite_err)?;
+
+        // Idempotency check first: never duplicate observations, skips, or audit events.
+        let existing_receipt_json: Option<String> = tx
+            .query_row(
+                "SELECT receipt_json FROM operation_receipts
+                 WHERE workspace_id = ?1 AND operation_id = ?2",
+                params![req.workspace_id, req.operation_id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(map_sqlite_err)?;
+
+        if let Some(raw) = existing_receipt_json {
+            tx.commit().map_err(map_sqlite_err)?;
+            let mut receipt: CommitCheckInReceipt =
+                serde_json::from_str(&raw).map_err(map_json_err)?;
+            receipt.replayed = true;
+            return Ok(receipt);
+        }
+
+        if req.readings.is_empty() && req.skipped.is_empty() {
+            return Err(CommandError::new(
+                "EMPTY_CHECKIN_SUBMISSION",
+                "A check-in commit must include at least one reading or skipped item.",
+            ));
+        }
+
+        if req.operation_id.trim().is_empty() {
+            return Err(CommandError::new(
+                "MISSING_REQUIRED_FIELD",
+                "Check-in commit requires a non-empty operationId.",
+            ));
+        }
+
+        let ws_raw: Option<String> = tx
+            .query_row(
+                "SELECT payload_json FROM workspaces WHERE workspace_id = ?1",
+                params![req.workspace_id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(map_sqlite_err)?;
+
+        let Some(ws_json) = ws_raw else {
+            return Err(CommandError::with_detail(
+                "WORKSPACE_NOT_FOUND",
+                "Target workspace does not exist in local storage.",
+                &req.workspace_id,
+            ));
+        };
+        let workspace: WorkspaceRecord = serde_json::from_str(&ws_json).map_err(map_json_err)?;
+
+        // Validate every reading before writing any rows.
+        let mut parsed_readings: Vec<(String, String, &Value)> =
+            Vec::with_capacity(req.readings.len());
+        for reading in &req.readings {
+            if let Some(ref expected_ws) = reading.expected_workspace_id {
+                if expected_ws != &req.workspace_id {
+                    return Err(CommandError::with_detail(
+                        "FOREIGN_WORKSPACE_ID",
+                        "Reading expectedWorkspaceId does not match the target workspace.",
+                        expected_ws,
+                    ));
+                }
+            }
+            if let Some(obs_ws) = reading
+                .observation
+                .get("workspaceId")
+                .and_then(|v| v.as_str())
+                .filter(|s| !s.trim().is_empty())
+            {
+                if obs_ws != req.workspace_id {
+                    return Err(CommandError::with_detail(
+                        "FOREIGN_WORKSPACE_ID",
+                        "Observation workspaceId does not match the target workspace.",
+                        obs_ws,
+                    ));
+                }
+            }
+            let obs_id = str_any(&reading.observation, &["id", "observationId"])?;
+            let metric = str_any(&reading.observation, &["metric", "metricId"])?;
+            parsed_readings.push((obs_id, metric, &reading.observation));
+        }
+
+        // Validate every skip before writing any rows.
+        for skip in &req.skipped {
+            if skip.value.is_some() {
+                return Err(CommandError::with_detail(
+                    "SKIP_MUST_NOT_CARRY_VALUE",
+                    "Skipped or unavailable check-in items must never carry a measurement value.",
+                    &skip.event_id,
+                ));
+            }
+            if skip.kind != "skipped" && skip.kind != "unavailable" {
+                return Err(CommandError::with_detail(
+                    "INVALID_EVENT_TYPE",
+                    "Skip item kind must be 'skipped' or 'unavailable'.",
+                    &skip.kind,
+                ));
+            }
+            if skip.event_id.trim().is_empty() || skip.metric.trim().is_empty() {
+                return Err(CommandError::new(
+                    "MISSING_REQUIRED_FIELD",
+                    "Skip items require non-empty eventId and metric.",
+                ));
+            }
+        }
+
+        // Validate draft ownership whenever draft_id is supplied, and check revision when expected_revision is present.
+        if let Some(ref draft_id) = req.draft_id {
+            let draft_raw: Option<String> = tx
+                .query_row(
+                    "SELECT payload_json FROM drafts WHERE profile_id = ?1 AND id = ?2",
+                    params![req.workspace_id, draft_id],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(map_sqlite_err)?;
+
+            let Some(raw) = draft_raw else {
+                return Err(CommandError::with_detail(
+                    "DRAFT_NOT_FOUND",
+                    "Draft was not found in the target workspace.",
+                    draft_id,
+                ));
+            };
+            if let Some(expected_rev) = req.expected_revision {
+                let draft_val: Value = serde_json::from_str(&raw).map_err(map_json_err)?;
+                let current_rev = draft_val
+                    .get("revision")
+                    .and_then(|v| v.as_i64())
+                    .unwrap_or(1);
+                if current_rev != expected_rev {
+                    return Err(CommandError::with_detail(
+                        "STALE_DRAFT_REVISION",
+                        "Draft revision changed before this check-in could be committed.",
+                        format!("expected {expected_rev}, found {current_rev}"),
+                    ));
+                }
+            }
+        }
+
+        ensure_workspace_profile_fk_tx(&tx, &workspace)?;
+
+        let committed_at = chrono::Utc::now().to_rfc3339();
+        let mut observation_ids = Vec::with_capacity(parsed_readings.len());
+        for (obs_id, metric, obs_val) in parsed_readings {
+            insert_observation_tx(
+                &tx,
+                &req.workspace_id,
+                req.draft_id.as_deref(),
+                None,
+                obs_val,
+                &obs_id,
+                &metric,
+            )?;
+            observation_ids.push(obs_id);
+        }
+
+        let mut skipped_event_ids = Vec::with_capacity(req.skipped.len());
+        for skip in &req.skipped {
+            let payload = json!({
+                "eventId": skip.event_id,
+                "workspaceId": req.workspace_id,
+                "metric": skip.metric,
+                "kind": skip.kind,
+                "reason": skip.reason,
+                "createdAt": skip.created_at,
+            });
+            tx.execute(
+                "INSERT INTO checkin_events (profile_id, id, kind, metric, created_at, payload_json)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![
+                    req.workspace_id,
+                    skip.event_id,
+                    skip.kind,
+                    skip.metric,
+                    skip.created_at,
+                    payload.to_string(),
+                ],
+            )
+            .map_err(map_sqlite_err)?;
+            skipped_event_ids.push(skip.event_id.clone());
+        }
+
+        let mut closed_draft_id = None;
+        if let Some(ref draft_id) = req.draft_id {
+            let rows = tx
+                .execute(
+                    "DELETE FROM drafts WHERE profile_id = ?1 AND id = ?2",
+                    params![req.workspace_id, draft_id],
+                )
+                .map_err(map_sqlite_err)?;
+            if rows > 0 {
+                closed_draft_id = Some(draft_id.clone());
+            }
+        }
+
+        let audit_event_id = format!("audit-{}", uuid::Uuid::new_v4());
+        let audit_payload = json!({
+            "operationId": req.operation_id,
+            "workspaceId": req.workspace_id,
+            "observationIds": observation_ids,
+            "skippedEventIds": skipped_event_ids,
+            "closedDraftId": closed_draft_id,
+        })
+        .to_string();
+        tx.execute(
+            "INSERT INTO audit_events (event_id, workspace_id, operation_id, kind, created_at, payload_json)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                audit_event_id,
+                req.workspace_id,
+                req.operation_id,
+                "checkin_committed",
+                committed_at,
+                audit_payload,
+            ],
+        )
+        .map_err(map_sqlite_err)?;
+        let audit_event_ids = vec![audit_event_id];
+
+        let receipt = CommitCheckInReceipt {
+            operation_id: req.operation_id.clone(),
+            workspace_id: req.workspace_id.clone(),
+            committed_at: committed_at.clone(),
+            observation_ids,
+            skipped_event_ids,
+            closed_draft_id,
+            audit_event_ids,
+            replayed: false,
+        };
+        let receipt_json = serde_json::to_string(&receipt).map_err(map_json_err)?;
+        tx.execute(
+            "INSERT INTO operation_receipts (workspace_id, operation_id, committed_at, receipt_json)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![
+                req.workspace_id,
+                req.operation_id,
+                committed_at,
+                receipt_json,
+            ],
+        )
+        .map_err(map_sqlite_err)?;
+
+        if hooks.simulate_commit_rollback {
+            // Dropping `tx` without committing triggers SQLite ROLLBACK.
+            return Err(CommandError::new(
+                "COMMIT_ROLLED_BACK",
+                "Check-in commit was rolled back; no partial records were written.",
+            ));
+        }
+
+        tx.commit().map_err(map_sqlite_err)?;
+
+        if hooks.simulate_lost_ack {
+            return Err(CommandError::new(
+                "UNKNOWN_OUTCOME",
+                "Commit acknowledgement was lost. Retry with the same operationId to confirm safely.",
+            ));
+        }
+
+        Ok(receipt)
+    }
+
+    pub fn create_consistent_snapshot(&self, dest_path: &Path) -> Result<u64, CommandError> {
+        if dest_path.exists() {
+            return Err(CommandError::new(
+                "SNAPSHOT_DEST_EXISTS",
+                "Snapshot destination already exists; refusing to overwrite.",
+            ));
+        }
+        if let Some(parent) = dest_path.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| {
+                CommandError::with_detail(
+                    "SNAPSHOT_DIR_FAILED",
+                    "Could not create snapshot directory.",
+                    e.to_string(),
+                )
+            })?;
+        }
+        let dest_str = dest_path.to_str().ok_or_else(|| {
+            CommandError::new(
+                "SNAPSHOT_PATH_INVALID",
+                "Snapshot destination path is not valid UTF-8.",
+            )
+        })?;
+        let conn = self.lock_conn()?;
+        conn.execute("VACUUM INTO ?1", params![dest_str])
+            .map_err(map_sqlite_err)?;
+        std::fs::metadata(dest_path)
+            .map(|m| m.len())
+            .map_err(|e| {
+                CommandError::with_detail(
+                    "SNAPSHOT_STAT_FAILED",
+                    "Snapshot was created but its size could not be inspected.",
+                    e.to_string(),
+                )
+            })
+    }
+}
+
+fn ensure_workspace_profile_fk_tx(
+    tx: &rusqlite::Transaction<'_>,
+    workspace: &WorkspaceRecord,
+) -> Result<(), CommandError> {
+    let mode = if workspace.kind == "demo" {
+        "demo"
+    } else {
+        "personal"
+    };
+    let settings = json!({ "workspaceKind": workspace.kind }).to_string();
+    tx.execute(
+        "INSERT OR IGNORE INTO profiles (
+            id, mode, alias, mission_id, epoch_utc, timezone,
+            clock_version, snapshot_utc, created_at, updated_at, settings_json
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+        params![
+            workspace.workspace_id,
+            mode,
+            workspace.name,
+            workspace.mission_name.clone().unwrap_or_else(|| workspace.workspace_id.clone()),
+            workspace.mission_start_utc.clone().unwrap_or_else(|| workspace.created_at.clone()),
+            workspace.timezone,
+            workspace.clock_version,
+            Option::<String>::None,
+            workspace.created_at,
+            workspace.updated_at,
+            settings,
+        ],
+    )
+    .map_err(map_sqlite_err)?;
+    Ok(())
+}
+
+const VAULT_COLUMNS: [(&str, &str); 5] = [
+    ("recovery", "payload_json"),
+    ("observations", "payload_json"),
+    ("drafts", "payload_json"),
+    ("observation_corrections", "previous_payload_json"),
+    ("observation_corrections", "new_payload_json"),
+];
+
+fn vault_rows(conn: &Connection) -> Result<Vec<String>, CommandError> {
+    let mut rows = Vec::new();
+    for (table, column) in VAULT_COLUMNS {
+        let mut stmt = conn.prepare(&format!("SELECT {column} FROM {table} ORDER BY rowid")).map_err(map_sqlite_err)?;
+        let records = stmt.query_map([], |r| r.get::<_, String>(0)).map_err(map_sqlite_err)?;
+        for row in records { rows.push(row.map_err(map_sqlite_err)?); }
+    }
+    Ok(rows)
+}
+
+fn query_audit_events_conn(
+    conn: &Connection,
+    workspace_id: &str,
+) -> Result<Vec<AuditEventRecord>, CommandError> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT event_id, workspace_id, operation_id, kind, created_at, payload_json
+             FROM audit_events
+             WHERE workspace_id = ?1
+             ORDER BY created_at ASC, event_id ASC",
+        )
+        .map_err(map_sqlite_err)?;
+    let rows = stmt
+        .query_map(params![workspace_id], |row| {
+            Ok(AuditEventRecord {
+                event_id: row.get(0)?,
+                workspace_id: row.get(1)?,
+                operation_id: row.get(2)?,
+                kind: row.get(3)?,
+                created_at: row.get(4)?,
+                payload_json: row.get(5)?,
+            })
+        })
+        .map_err(map_sqlite_err)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(map_sqlite_err)?;
+    Ok(rows)
 }
 
 fn load_profile_bundle_conn(
@@ -1978,6 +2786,7 @@ fn delete_profile_children_tx(
     profile_id: &str,
 ) -> Result<(), CommandError> {
     let tables = [
+        "recovery",
         "observations",
         "observation_corrections",
         "drafts",
@@ -2366,6 +3175,7 @@ mod tests {
         personal.mode = "personal".into();
         let err = db
             .restore_backup(RestoreBackupRequest {
+                recovery: vec![],
                 target_mode: "replace_profile".into(),
                 target_profile_id: Some(seed.profile.id.clone()),
                 profile: personal,
@@ -2735,6 +3545,7 @@ mod tests {
         // Restore into separate profile leaves sim-01 untouched
         let restored = db
             .restore_backup(RestoreBackupRequest {
+                recovery: vec![],
                 target_mode: "separate_profile".to_string(),
                 target_profile_id: None,
                 profile: personal_profile("restored-1", "Restored Demo Copy"),
@@ -2764,6 +3575,7 @@ mod tests {
         });
         let err = db
             .restore_backup(RestoreBackupRequest {
+                recovery: vec![],
                 target_mode: "replace_profile".to_string(),
                 target_profile_id: Some("restored-1".to_string()),
                 profile: personal_profile("restored-1", "Overwritten"),
@@ -2789,6 +3601,7 @@ mod tests {
         profile.settings = json!({ "units": "metric" });
         let restored = db
             .restore_backup(RestoreBackupRequest {
+                recovery: vec![],
                 target_mode: "separate_profile".to_string(),
                 target_profile_id: None,
                 profile,
@@ -2841,6 +3654,7 @@ mod tests {
 
         // A repeat import onto the same ID is refused and writes nothing.
         let again = db.restore_backup(RestoreBackupRequest {
+            recovery: vec![],
             target_mode: "separate_profile".to_string(),
             target_profile_id: None,
             profile: rec.clone(),
@@ -3058,5 +3872,235 @@ mod tests {
         assert_eq!(saved["displayUnits"]["blood_glucose"], json!("mg/dL"));
         assert_eq!(saved["helpMode"], json!("unconfigured"));
         assert_eq!(saved["activeProfileId"], json!(snap.active_profile_id));
+    }
+
+    fn sample_workspace(workspace_id: &str, profile_id: &str, kind: &str) -> WorkspaceRecord {
+        WorkspaceRecord {
+            quiet_hours: None,
+            workspace_id: workspace_id.to_string(),
+            profile_id: profile_id.to_string(),
+            kind: kind.to_string(),
+            name: "Everyday".to_string(),
+            timezone: "UTC".to_string(),
+            mission_name: if kind == "mission" {
+                Some("SIM-01".to_string())
+            } else {
+                None
+            },
+            mission_start_utc: None,
+            mission_end_utc: None,
+            clock_version: 1,
+            created_at: "2026-12-20T00:00:00Z".to_string(),
+            updated_at: "2026-12-20T00:00:00Z".to_string(),
+            archived: false,
+        }
+    }
+
+    #[test]
+    fn commit_checkin_is_atomic_idempotent_and_closes_draft() {
+        use crate::models::{CommitCheckInReadingInput, CommitCheckInSkipInput};
+
+        let db = Database::open_in_memory().unwrap();
+        let ws = sample_workspace("ws-everyday", "profile-1", "everyday");
+        db.save_workspace(&ws).unwrap();
+        db.save_draft(
+            &ws.workspace_id,
+            json!({
+                "draftId": "draft-1",
+                "metricId": "heart_rate",
+                "revision": 2,
+                "updatedAt": "2026-12-20T01:00:00Z"
+            }),
+        )
+        .unwrap();
+
+        let req = CommitCheckInRequest {
+            workspace_id: ws.workspace_id.clone(),
+            operation_id: "op-1".to_string(),
+            draft_id: Some("draft-1".to_string()),
+            expected_revision: Some(2),
+            readings: vec![CommitCheckInReadingInput {
+                observation: json!({
+                    "id": "obs-1",
+                    "workspaceId": "ws-everyday",
+                    "metric": "heart_rate",
+                    "enteredValue": 64,
+                    "createdAt": "2026-12-20T01:05:00Z"
+                }),
+                expected_workspace_id: Some("ws-everyday".to_string()),
+            }],
+            skipped: vec![CommitCheckInSkipInput {
+                event_id: "skip-1".to_string(),
+                metric: "temperature".to_string(),
+                kind: "skipped".to_string(),
+                reason: Some("no thermometer".to_string()),
+                created_at: "2026-12-20T01:05:00Z".to_string(),
+                value: None,
+            }],
+        };
+
+        let first = db.commit_checkin(&req).unwrap();
+        assert!(!first.replayed);
+        assert_eq!(first.observation_ids, vec!["obs-1".to_string()]);
+        assert_eq!(first.skipped_event_ids, vec!["skip-1".to_string()]);
+        assert_eq!(first.closed_draft_id.as_deref(), Some("draft-1"));
+        assert_eq!(first.audit_event_ids.len(), 1);
+
+        let replay = db.commit_checkin(&req).unwrap();
+        assert!(replay.replayed);
+        assert_eq!(replay.operation_id, first.operation_id);
+        assert_eq!(replay.observation_ids, first.observation_ids);
+        assert_eq!(replay.audit_event_ids, first.audit_event_ids);
+
+        let bundle = db.load_workspace_bundle(&ws.workspace_id).unwrap();
+        assert_eq!(bundle.observations.len(), 1);
+        assert_eq!(bundle.checkin_events.len(), 1);
+        assert!(bundle.drafts.is_empty());
+        assert_eq!(bundle.audit_events.len(), 1);
+    }
+
+    #[test]
+    fn commit_checkin_rolls_back_cleanly_on_error() {
+        use crate::models::CommitCheckInReadingInput;
+
+        let db = Database::open_in_memory().unwrap();
+        let ws = sample_workspace("ws-rollback", "profile-1", "everyday");
+        db.save_workspace(&ws).unwrap();
+        db.save_draft(
+            &ws.workspace_id,
+            json!({
+                "draftId": "draft-rb",
+                "metricId": "heart_rate",
+                "revision": 1,
+                "updatedAt": "2026-12-20T01:00:00Z"
+            }),
+        )
+        .unwrap();
+
+        let mut hooks = DiagnosticHooks::default();
+        hooks.simulate_commit_rollback = true;
+        db.set_hooks(hooks);
+
+        let req = CommitCheckInRequest {
+            workspace_id: ws.workspace_id.clone(),
+            operation_id: "op-rb".to_string(),
+            draft_id: Some("draft-rb".to_string()),
+            expected_revision: Some(1),
+            readings: vec![CommitCheckInReadingInput {
+                observation: json!({
+                    "id": "obs-rb",
+                    "workspaceId": "ws-rollback",
+                    "metric": "heart_rate",
+                    "enteredValue": 70,
+                    "createdAt": "2026-12-20T01:05:00Z"
+                }),
+                expected_workspace_id: None,
+            }],
+            skipped: vec![],
+        };
+
+        let err = db.commit_checkin(&req).err().expect("rollback must fail");
+        assert_eq!(err.code, "COMMIT_ROLLED_BACK");
+
+        let bundle = db.load_workspace_bundle(&ws.workspace_id).unwrap();
+        assert!(bundle.observations.is_empty());
+        assert_eq!(bundle.drafts.len(), 1);
+        assert!(bundle.audit_events.is_empty());
+        assert!(db
+            .get_operation_receipt(&ws.workspace_id, "op-rb")
+            .unwrap()
+            .is_none());
+    }
+
+    #[test]
+    fn commit_checkin_rejects_foreign_workspace_and_skip_with_value() {
+        use crate::models::{CommitCheckInReadingInput, CommitCheckInSkipInput};
+
+        let db = Database::open_in_memory().unwrap();
+        let ws = sample_workspace("ws-a", "profile-1", "everyday");
+        db.save_workspace(&ws).unwrap();
+
+        let foreign_req = CommitCheckInRequest {
+            workspace_id: "ws-a".to_string(),
+            operation_id: "op-foreign".to_string(),
+            draft_id: None,
+            expected_revision: None,
+            readings: vec![CommitCheckInReadingInput {
+                observation: json!({
+                    "id": "obs-f",
+                    "workspaceId": "ws-b",
+                    "metric": "heart_rate",
+                    "enteredValue": 65
+                }),
+                expected_workspace_id: None,
+            }],
+            skipped: vec![],
+        };
+        assert_eq!(
+            db.commit_checkin(&foreign_req).err().unwrap().code,
+            "FOREIGN_WORKSPACE_ID"
+        );
+
+        let skip_val_req = CommitCheckInRequest {
+            workspace_id: "ws-a".to_string(),
+            operation_id: "op-skip-val".to_string(),
+            draft_id: None,
+            expected_revision: None,
+            readings: vec![],
+            skipped: vec![CommitCheckInSkipInput {
+                event_id: "skip-bad".to_string(),
+                metric: "heart_rate".to_string(),
+                kind: "skipped".to_string(),
+                reason: None,
+                created_at: "2026-12-20T01:05:00Z".to_string(),
+                value: Some(json!(62)),
+            }],
+        };
+        assert_eq!(
+            db.commit_checkin(&skip_val_req).err().unwrap().code,
+            "SKIP_MUST_NOT_CARRY_VALUE"
+        );
+    }
+
+    #[test]
+    fn consistent_vacuum_into_snapshot_captures_wal_commits_and_refuses_overwrite() {
+        use crate::models::CommitCheckInReadingInput;
+
+        let dir = tempdir().unwrap();
+        let source = dir.path().join("source.db");
+        let snapshot = dir.path().join("snapshots").join("copy.db");
+
+        let db = Database::open_file(&source).unwrap();
+        let ws = sample_workspace("ws-snap", "profile-1", "everyday");
+        db.save_workspace(&ws).unwrap();
+        let req = CommitCheckInRequest {
+            workspace_id: ws.workspace_id.clone(),
+            operation_id: "op-snap".to_string(),
+            draft_id: None,
+            expected_revision: None,
+            readings: vec![CommitCheckInReadingInput {
+                observation: json!({
+                    "id": "obs-snap",
+                    "workspaceId": "ws-snap",
+                    "metric": "heart_rate",
+                    "enteredValue": 60,
+                    "createdAt": "2026-12-20T02:00:00Z"
+                }),
+                expected_workspace_id: None,
+            }],
+            skipped: vec![],
+        };
+        db.commit_checkin(&req).unwrap();
+
+        let bytes = db.create_consistent_snapshot(&snapshot).unwrap();
+        assert!(bytes > 0);
+        assert!(snapshot.exists());
+
+        let err = db.create_consistent_snapshot(&snapshot).err().unwrap();
+        assert_eq!(err.code, "SNAPSHOT_DEST_EXISTS");
+
+        let snap_db = Database::open_file(&snapshot).unwrap();
+        let bundle = snap_db.load_workspace_bundle("ws-snap").unwrap();
+        assert_eq!(bundle.observations.len(), 1);
     }
 }

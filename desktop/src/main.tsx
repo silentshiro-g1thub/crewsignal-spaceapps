@@ -1,9 +1,8 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
+import "@crewsignal/ui/tokens.css";
+import "@crewsignal/ui/styles.css";
 import "./styles/fonts.css";
-import "./styles/tokens.css";
-import "./styles/app.css";
-import "./styles/print.css";
 import { App } from "./App";
 
 // Set initial theme synchronously from OS preference before first paint

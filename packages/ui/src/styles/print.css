@@ -1,0 +1,78 @@
+@media print {
+  :root,
+  [data-theme='dark'],
+  [data-theme='light'] {
+    color-scheme: light;
+    --bg: #ffffff;
+    --surface: #ffffff;
+    --surface-elevated: #ffffff;
+    --text-primary: #000000;
+    --text-secondary: #1f2937;
+    --text-muted: #374151;
+    --border: #9ca3af;
+    --border-strong: #374151;
+    --accent: #000000;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    font-size: 11pt;
+  }
+
+  .cs-skip-link,
+  .cs-nav,
+  .cs-topbar-controls,
+  .cs-banner,
+  .cs-toast-region,
+  .cs-sticky-footer,
+  .cs-print-hide {
+    display: none !important;
+  }
+
+  .cs-topbar {
+    position: static;
+    border-bottom: 1.5pt solid #000000;
+    box-shadow: none;
+    padding: 0 0 8pt 0;
+    margin-bottom: 12pt;
+  }
+
+  .cs-body-frame,
+  .cs-body-frame--with-detail {
+    display: block !important;
+  }
+
+  .cs-main-wrapper {
+    padding-bottom: 0 !important;
+  }
+
+  .cs-main {
+    max-width: none !important;
+    padding: 0 !important;
+  }
+
+  .cs-card,
+  .cs-chart-figure,
+  .cs-table-wrap {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    box-shadow: none !important;
+    border: 1pt solid #6b7280;
+  }
+
+  .cs-table-wrap {
+    overflow: visible !important;
+  }
+
+  .cs-table th {
+    background: #f3f4f6 !important;
+    color: #000000 !important;
+  }
+
+  a {
+    color: #000000;
+    text-decoration: underline;
+  }
+}

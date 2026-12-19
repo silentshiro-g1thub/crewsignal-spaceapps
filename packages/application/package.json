@@ -1,0 +1,25 @@
+{
+  "name": "@crewsignal/application",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Platform-agnostic application services, ports, and use cases for CrewSignal.",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@crewsignal/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "typescript": "7.0.2",
+    "vitest": "5.1.0"
+  }
+}

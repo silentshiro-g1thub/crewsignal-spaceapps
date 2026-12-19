@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildSleepInsight, guidanceReviewIdentity, SIM_01_SLEEP_OBSERVATIONS, SIM_01_REFERENCES, SIM_01_SNAPSHOT_UTC } from '../../src/shared/src';
+import { buildSleepInsight, guidanceReviewIdentity, SIM_01_SLEEP_OBSERVATIONS, SIM_01_REFERENCES, SIM_01_SNAPSHOT_UTC } from '@crewsignal/shared';
 import { currentActionReview, desktopBridge, type ActionReviewRecord } from '../../src/bridge/desktopBridge';
 describe('Windows acknowledgement bridge', () => {
   it('rejects an incomplete legacy source tuple and records a source-only revision idempotently', async () => {

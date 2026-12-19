@@ -1,3 +1,4 @@
+import path from "node:path";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
@@ -5,6 +6,11 @@ const host = process.env.TAURI_DEV_HOST;
 
 export default defineConfig({
   plugins: [react()],
+  resolve: {
+    alias: {
+      "@crewsignal/shared/bodyModelAsset": path.resolve(import.meta.dirname, "../shared/src/bodyModelAsset.ts"),
+    },
+  },
   clearScreen: false,
   server: {
     port: 1420,

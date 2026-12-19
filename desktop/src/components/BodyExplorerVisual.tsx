@@ -5,7 +5,7 @@ import {
   type BodyModelSupport,
   type BodySystemId,
   type BodyVisualPreference,
-} from "../shared/src";
+} from "@crewsignal/shared";
 import { BodyDiagram } from "./BodyDiagram";
 import { BodyModelView, type BodyModelSceneLoader } from "./bodyModel/BodyModelView";
 

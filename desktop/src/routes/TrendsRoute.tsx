@@ -9,7 +9,7 @@ import {
   getReadingStatus,
   METRIC_DEFINITIONS,
   METRIC_ORDER,
-} from "../shared/src";
+} from "@crewsignal/shared";
 import { TrendChart } from "../components/TrendChart";
 import { ReadingStatusBadge } from "../components/ReadingStatusBadge";
 import { useApp } from "../state/AppContext";
@@ -54,7 +54,7 @@ export function TrendsRoute() {
   const status = getReadingStatus(latest, comparison, evaluateMetricSchedule({
     metricId: selectedTrendMetric,
     latestObservation: latest,
-    schedule: activeProfile.schedules[selectedTrendMetric],
+    schedule: activeProfile.schedules[selectedTrendMetric] ?? null,
     referenceNowUtc: currentReferenceNowUtc,
   }));
 

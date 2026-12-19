@@ -1,0 +1,90 @@
+{
+  "format": "legacy-android-backup",
+  "platform": "android",
+  "schemaVersion": "legacy-android-v1",
+  "exportedAtUtc": "2026-11-02T14:20:00Z",
+  "profile": {
+    "profileId": "android-personal-01",
+    "label": "Synthetic Mobile Crew",
+    "mode": "personal",
+    "timezone": "Asia/Manila",
+    "missionName": "Analog Field 03",
+    "missionEpochUtc": "2026-10-25T00:00:00Z",
+    "clockVersion": 1,
+    "createdAtUtc": "2026-10-25T00:00:00Z",
+    "updatedAtUtc": "2026-11-02T14:00:00Z"
+  },
+  "preferences": {
+    "appearance": "light",
+    "displayUnits": {
+      "blood_glucose": "mg/dL",
+      "body_temperature": "C"
+    }
+  },
+  "records": [
+    {
+      "observationId": "and-obs-bp-01",
+      "profileId": "android-personal-01",
+      "metricId": "blood_pressure",
+      "value": { "systolic": 116, "diastolic": 74 },
+      "unit": "mmHg",
+      "timestampUtc": "2026-11-01T08:15:00Z",
+      "missionDay": 8,
+      "provenance": "manual",
+      "quality": "valid",
+      "note": "Seated mobile entry"
+    },
+    {
+      "observationId": "and-obs-wt-01",
+      "profileId": "android-personal-01",
+      "metricId": "body_weight",
+      "value": 154.2,
+      "unit": "lb",
+      "timestampUtc": "2026-11-01T08:20:00Z",
+      "missionDay": 8,
+      "provenance": "manual",
+      "quality": "valid",
+      "note": null
+    }
+  ],
+  "drafts": [],
+  "corrections": [],
+  "clockHistory": [
+    {
+      "clockVersion": 1,
+      "profileId": "android-personal-01",
+      "changedAtUtc": "2026-10-25T00:00:00Z",
+      "nextEpochUtc": "2026-10-25T00:00:00Z",
+      "timezone": "Asia/Manila",
+      "reason": "Android initial setup"
+    }
+  ],
+  "references": [
+    {
+      "referenceId": "and-ref-bp-01",
+      "profileId": "android-personal-01",
+      "metricId": "blood_pressure",
+      "version": 1,
+      "status": "active",
+      "createdAtUtc": "2026-10-30T00:00:00Z"
+    }
+  ],
+  "schedules": [
+    {
+      "scheduleId": "and-sched-bp-01",
+      "profileId": "android-personal-01",
+      "metricId": "blood_pressure",
+      "cadence": "daily",
+      "enabled": true
+    }
+  ],
+  "insights": [
+    {
+      "insightId": "and-ins-01",
+      "profileId": "android-personal-01",
+      "metricId": "blood_pressure",
+      "createdAtUtc": "2026-11-01T09:00:00Z",
+      "summary": "Synthetic Android historical blood pressure note"
+    }
+  ]
+}

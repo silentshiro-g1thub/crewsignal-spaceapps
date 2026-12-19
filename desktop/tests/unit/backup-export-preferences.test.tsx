@@ -7,14 +7,14 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { SIM_01_SNAPSHOT_UTC, validateBackupImport } from "../../src/shared/src";
+import { SIM_01_SNAPSHOT_UTC, validateBackupImport } from "@crewsignal/shared";
 import { browserMockBackend, buildDemoSeedInput } from "../../src/bridge/desktopBridge";
 import { normalizeAppPreferences } from "../../src/state/preferences";
-import { App } from "../../src/App";
+import { LegacyApp as App } from "../../src/LegacyApp";
 
 const control = vi.hoisted(() => ({ failBundle: false }));
-vi.mock("../../src/shared/src", async (importOriginal) => {
-  const real = await importOriginal<typeof import("../../src/shared/src")>();
+vi.mock("@crewsignal/shared", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@crewsignal/shared")>();
   return {
     ...real,
     buildBackupBundle: (...args: Parameters<typeof real.buildBackupBundle>) => {

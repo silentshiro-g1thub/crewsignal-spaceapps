@@ -1,8 +1,8 @@
 {
   "name": "@crewsignal/desktop",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
-  "description": "CrewSignal Windows desktop app (Tauri 2 + React + TypeScript + Vite + rusqlite SQLite)",
+  "description": "CrewSignal desktop app (Tauri 2 + React + TypeScript + Vite + rusqlite SQLite)",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -17,6 +17,9 @@
     "tauri:build": "tauri build"
   },
   "dependencies": {
+    "@crewsignal/application": "workspace:*",
+    "@crewsignal/shared": "workspace:*",
+    "@crewsignal/ui": "workspace:*",
     "@tauri-apps/api": "2.12.4",
     "@tauri-apps/plugin-dialog": "2.8.4",
     "@tauri-apps/plugin-notification": "^2.8.1",

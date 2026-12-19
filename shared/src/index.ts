@@ -14,3 +14,4 @@ export * from './fixtures';
 export * from './bodyModel';
 
 export * from './manualReferences';
+export * from './migrations/v1';

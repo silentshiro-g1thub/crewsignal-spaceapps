@@ -1,22 +1,33 @@
-import { getMetricAction, guidanceReviewIdentity, isInsightReviewCurrent, type Insight } from '../shared/src';
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import {
+  CommitCheckInInputSchema,
   SIM_01_PREFERENCES,
   SIM_01_PROFILE,
   SIM_01_OBSERVATIONS,
   SIM_01_REFERENCES,
   SIM_01_INSIGHTS,
   SIM_01_OPTIONAL_BP_DRAFT,
+  WorkspaceSchema,
+  getMetricAction,
+  guidanceReviewIdentity,
+  isInsightReviewCurrent,
+  planCommitCheckIn,
+  validateCommitCheckInSelection,
   type AppPreferences,
+  type AuditEvent,
   type CheckInDraft,
   type CheckInEvent,
+  type CommitCheckInInput,
+  type CommitCheckInReceipt,
+  type Insight,
   type MetricId,
   type MetricSchedule,
   type Observation,
   type PersonalReference,
   type ProfileConfig,
-} from "../shared/src";
+  type Workspace,
+} from "@crewsignal/shared";
 
 export interface DiagnosticHooks {
   simulateDraftRetentionFailure: boolean;
@@ -96,6 +107,21 @@ export interface ProfileBundleData {
   schedules: Array<{ metricId: MetricId; schedule: MetricSchedule }>;
   clockHistory: ClockHistoryEntry[];
   importBatches: ImportBatchSummary[];
+}
+
+export interface WorkspaceBundleData extends Omit<ProfileBundleData, "profileId"> {
+  workspaceId: string;
+  recovery?: Record<string, unknown>[];
+  workspace: Workspace | null;
+  auditEvents: AuditEvent[];
+}
+
+export interface LegacyDbSnapshotResult {
+  status: "created" | "not_found" | "already_exists" | "skipped" | "unavailable" | "error";
+  sourcePath: string | null;
+  snapshotPath: string | null;
+  bytesCopied: number | null;
+  message: string | null;
 }
 
 export interface AppSnapshot {
@@ -190,6 +216,62 @@ declare global {
 
 export function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && Boolean(window.__TAURI_INTERNALS__);
+}
+
+function receiptKey(workspaceId: string, operationId: string): string {
+  return `${workspaceId}::${operationId}`;
+}
+
+async function assertTauriStorageAvailable(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  const status = await invoke<StorageStatus>("get_storage_status");
+  if (!status.available) {
+    throw {
+      code: status.code ?? "STORAGE_UNAVAILABLE",
+      message: status.message ?? "Local storage is unavailable. No changes were saved.",
+      detail: status.detail,
+    };
+  }
+}
+
+function validateCommitCheckInBoundary(rawInput: CommitCheckInInput): CommitCheckInInput {
+  const parsed = CommitCheckInInputSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    const messages = parsed.error.issues.map((issue) => `${issue.path.join(".") || "input"}: ${issue.message}`);
+    throw {
+      code: "COMMIT_VALIDATION_FAILED",
+      message: messages.join("; "),
+      errors: messages,
+    };
+  }
+  const selection = validateCommitCheckInSelection(parsed.data);
+  if (!selection.ok) {
+    throw {
+      code: "COMMIT_VALIDATION_FAILED",
+      message: selection.errors.join(" "),
+      errors: selection.errors,
+    };
+  }
+  // Preserve optional client-side encryption envelopes after schema validation of the record shell.
+  const validatedReadings = parsed.data.readings.map((reading, idx) => {
+    const rawObs = rawInput.readings[idx]?.observation as
+      | (Observation & { __encryptedEnvelope?: unknown })
+      | undefined;
+    if (rawObs && rawObs.__encryptedEnvelope !== undefined) {
+      return {
+        ...reading,
+        observation: {
+          ...reading.observation,
+          __encryptedEnvelope: rawObs.__encryptedEnvelope,
+        } as Observation,
+      };
+    }
+    return reading;
+  });
+  return {
+    ...parsed.data,
+    readings: validatedReadings,
+  };
 }
 
 export function profileConfigToRecord(
@@ -325,6 +407,10 @@ class BrowserMockBackend {
   };
   private profiles = new Map<string, ProfileRecord>();
   private bundles = new Map<string, ProfileBundleData>();
+  private workspaces = new Map<string, Workspace>();
+  private operationReceipts = new Map<string, CommitCheckInReceipt>();
+  private auditEvents = new Map<string, AuditEvent[]>();
+  private vaultKeys = new Map<string, string>();
   private preferences: AppPreferences = { ...SIM_01_PREFERENCES };
   private activeProfileId: string = SIM_01_PROFILE.profileId;
   private seeded = false;
@@ -770,7 +856,8 @@ class BrowserMockBackend {
   }
 
   restoreBackup(request: {
-    targetMode: "separate_profile" | "replace_profile";
+    recovery?: [string, unknown][];
+    targetMode: "separate_profile" | "replace_profile" | "merge_profile";
     targetProfileId?: string | null;
     profile: ProfileRecord;
     observations: Observation[];
@@ -782,7 +869,7 @@ class BrowserMockBackend {
     clockHistory: ClockHistoryEntry[];
   }) {
     const destId =
-      request.targetMode === "replace_profile" && request.targetProfileId
+      request.targetMode !== "separate_profile" && request.targetProfileId
         ? request.targetProfileId
         : request.profile.id;
     const replacedExisting = this.profiles.has(destId);
@@ -793,7 +880,7 @@ class BrowserMockBackend {
         message: "Separate restore destination ID already exists. No changes made.",
       };
     }
-    if (request.targetMode === "replace_profile") {
+    if (request.targetMode !== "separate_profile") {
       const existing = this.profiles.get(destId);
       if (!existing) {
         throw { code: "RESTORE_TARGET_NOT_FOUND", message: "Replacement target profile was not found. No changes made." };
@@ -804,6 +891,28 @@ class BrowserMockBackend {
           message: "This backup is from a different mode than the profile it would replace. No changes made.",
         };
       }
+    }
+    if (request.targetMode === "merge_profile") {
+      const current = this.bundles.get(destId);
+      const profile = this.profiles.get(destId);
+      if (!current || !profile) throw new Error("Missing restore destination.");
+      const append = <T>(target: T[], incoming: T[], key: (value: T) => unknown) => {
+        const seen = new Set(target.map(key));
+        for (const value of incoming) {
+          if (seen.has(key(value))) continue;
+          target.push(structuredClone(value));
+          seen.add(key(value));
+        }
+      };
+      const count = current.observations.length;
+      append(current.observations, request.observations, o => o.observationId);
+      append(current.references, request.references, r => [r.referenceId, r.version].join(":"));
+      append(current.checkinEvents, request.checkinEvents, e => e.eventId);
+      append(current.schedules, request.schedules, s => s.metricId);
+      append(current.actionReviews, request.actionReviews, r => r.reviewId);
+      append(current.clockHistory, request.clockHistory, h => h.clockVersion);
+      append(current.corrections, request.corrections, c => JSON.stringify(c));
+      return { restoredProfile: profile, observationCount: current.observations.length - count, replacedExisting: false };
     }
     const restoredProfile: ProfileRecord = {
       ...structuredClone(request.profile),
@@ -900,6 +1009,213 @@ class BrowserMockBackend {
       return { status: "permission_refused", path: null, fileName: null, content: null, message: "File access wasn't granted." };
     }
     return { status: "cancelled", path: null, fileName: null, content: null, message: "No file chosen." };
+  }
+
+  private assertMockStorageAvailable(): void {
+    if (this.storageUnavailable) {
+      throw {
+        code: "STORAGE_UNAVAILABLE",
+        message: "Local storage could not be opened. Your saved file was left unchanged.",
+      };
+    }
+  }
+
+  listWorkspaces(profileId?: string): Workspace[] {
+    this.assertMockStorageAvailable();
+    const all = [...this.workspaces.values()];
+    const filtered = profileId ? all.filter((w) => w.profileId === profileId) : all;
+    return structuredClone(filtered);
+  }
+
+  saveWorkspace(workspace: Workspace): Workspace {
+    this.assertMockStorageAvailable();
+    const parsed = WorkspaceSchema.safeParse(workspace);
+    if (!parsed.success) {
+      const messages = parsed.error.issues.map((i) => `${i.path.join(".") || "workspace"}: ${i.message}`);
+      throw { code: "WORKSPACE_INVALID", message: messages.join("; "), errors: messages };
+    }
+    const next = structuredClone(parsed.data);
+    this.workspaces.set(next.workspaceId, next);
+    if (!this.bundles.has(next.workspaceId)) {
+      this.bundles.set(next.workspaceId, this.emptyBundle(next.workspaceId));
+    }
+    if (!this.auditEvents.has(next.workspaceId)) {
+      this.auditEvents.set(next.workspaceId, []);
+    }
+    return structuredClone(next);
+  }
+
+  deleteWorkspace(workspaceId: string): void {
+    this.assertMockStorageAvailable();
+    const ws = this.workspaces.get(workspaceId);
+    if (!ws) throw { code: "WORKSPACE_NOT_FOUND", message: "Workspace not found." };
+    this.workspaces.delete(workspaceId);
+    this.bundles.delete(workspaceId);
+    this.auditEvents.delete(workspaceId);
+    const prefix = `${workspaceId}::`;
+    for (const key of [...this.operationReceipts.keys()]) {
+      if (key.startsWith(prefix)) this.operationReceipts.delete(key);
+    }
+  }
+
+  loadWorkspaceBundle(workspaceId: string): WorkspaceBundleData {
+    this.assertMockStorageAvailable();
+    const ws = this.workspaces.get(workspaceId) ?? null;
+    const bundle = this.bundles.get(workspaceId) ?? this.emptyBundle(workspaceId);
+    return structuredClone({
+      workspaceId,
+      workspace: ws,
+      observations: bundle.observations,
+      corrections: bundle.corrections,
+      drafts: bundle.drafts,
+      checkinEvents: bundle.checkinEvents,
+      references: bundle.references,
+      actionReviews: bundle.actionReviews,
+      schedules: bundle.schedules,
+      clockHistory: bundle.clockHistory,
+      importBatches: bundle.importBatches,
+      auditEvents: this.auditEvents.get(workspaceId) ?? [],
+    });
+  }
+
+  commitCheckIn(rawInput: CommitCheckInInput): CommitCheckInReceipt {
+    this.assertMockStorageAvailable();
+    const input = validateCommitCheckInBoundary(rawInput);
+
+    const existingReceipt = this.operationReceipts.get(receiptKey(input.workspaceId, input.operationId)) ?? null;
+    if (existingReceipt) {
+      return structuredClone({ ...existingReceipt, replayed: true });
+    }
+
+    const bundle = this.bundles.get(input.workspaceId);
+    if (!bundle) {
+      throw { code: "WORKSPACE_NOT_FOUND", message: `Workspace "${input.workspaceId}" was not found.` };
+    }
+
+    let existingDraft: CheckInDraft | null | undefined = undefined;
+    if (input.draftId !== undefined) {
+      existingDraft = bundle.drafts.find((d) => d.draftId === input.draftId) ?? null;
+      if (existingDraft === null) {
+        for (const [otherId, otherBundle] of this.bundles.entries()) {
+          if (otherId === input.workspaceId) continue;
+          const foreign = otherBundle.drafts.find((d) => d.draftId === input.draftId);
+          if (foreign) {
+            existingDraft = foreign;
+            break;
+          }
+        }
+      }
+    }
+
+    const existingObservationIds = new Set(bundle.observations.map((o) => o.observationId));
+    const committedAtUtc = new Date().toISOString();
+    const plan = planCommitCheckIn(input, {
+      committedAtUtc,
+      existingDraft,
+      existingReceipt,
+      existingObservationIds,
+    });
+
+    if (!plan.ok) {
+      throw {
+        code: "COMMIT_VALIDATION_FAILED",
+        message: plan.errors.join(" "),
+        errors: plan.errors,
+      };
+    }
+
+    if (plan.outcome === "replayed") {
+      return structuredClone(plan.receipt);
+    }
+
+    if (this.hooks.simulateCommitRollback) {
+      throw {
+        code: "COMMIT_ROLLED_BACK",
+        message: "The check-in did not finish. Your entries are still here and can be saved again.",
+      };
+    }
+
+    const ws = this.workspaces.get(input.workspaceId);
+    const profileId = ws?.profileId ?? input.workspaceId;
+
+    for (const obs of plan.observationsToInsert) {
+      bundle.observations.push(structuredClone(obs));
+    }
+
+    for (const skip of plan.skipsToInsert) {
+      const event: CheckInEvent = {
+        eventId: skip.eventId,
+        workspaceId: input.workspaceId,
+        profileId,
+        eventType: skip.kind === "unavailable" ? "measurement_unavailable" : "check_in_skipped",
+        metricId: skip.metric,
+        reason: skip.reason && skip.reason.trim().length > 0 ? skip.reason.trim() : null,
+        attemptedAtUtc: skip.createdAt,
+        attemptedMissionDay: 1,
+        attemptedTimeLabel: skip.createdAt.length >= 16 ? skip.createdAt.slice(11, 16) : "00:00",
+        missionEpochUtc: ws?.missionStartUtc ?? skip.createdAt,
+        keptDraftId: null,
+        committedCountInSession: plan.observationsToInsert.length,
+        recordedAtUtc: plan.receipt.committedAt,
+      };
+      bundle.checkinEvents.push(event);
+    }
+
+    if (plan.draftToCloseId) {
+      bundle.drafts = bundle.drafts.filter((d) => d.draftId !== plan.draftToCloseId);
+    }
+
+    const existingAudit = this.auditEvents.get(input.workspaceId) ?? [];
+    existingAudit.push(...structuredClone(plan.auditEvents));
+    this.auditEvents.set(input.workspaceId, existingAudit);
+
+    this.operationReceipts.set(
+      receiptKey(input.workspaceId, input.operationId),
+      structuredClone(plan.receipt),
+    );
+
+    if (this.hooks.simulateLostAck) {
+      throw {
+        code: "UNKNOWN_OUTCOME",
+        message: "Check-in save unconfirmed. Retry safely with the same operation ID.",
+      };
+    }
+
+    return structuredClone(plan.receipt);
+  }
+
+  getOperationReceipt(workspaceId: string, operationId: string): CommitCheckInReceipt | null {
+    this.assertMockStorageAvailable();
+    const found = this.operationReceipts.get(receiptKey(workspaceId, operationId));
+    return found ? structuredClone(found) : null;
+  }
+
+  listAuditEvents(workspaceId: string): AuditEvent[] {
+    this.assertMockStorageAvailable();
+    return structuredClone(this.auditEvents.get(workspaceId) ?? []);
+  }
+
+  snapshotLegacyDb(destinationPath?: string): LegacyDbSnapshotResult {
+    this.assertMockStorageAvailable();
+    return {
+      status: "skipped",
+      sourcePath: "memory://crewsignal-test-store",
+      snapshotPath: destinationPath ?? null,
+      bytesCopied: null,
+      message: "Legacy database snapshot is a no-op in the browser mock backend.",
+    };
+  }
+
+  storeVaultKey(account: string, secretB64: string): void {
+    this.vaultKeys.set(account, secretB64);
+  }
+
+  loadVaultKey(account: string): string | null {
+    return this.vaultKeys.get(account) ?? null;
+  }
+
+  deleteVaultKey(account: string): void {
+    this.vaultKeys.delete(account);
   }
 }
 
@@ -1152,7 +1468,8 @@ export const desktopBridge = {
   },
 
   async restoreBackup(request: {
-    targetMode: "separate_profile" | "replace_profile";
+    recovery?: [string, unknown][];
+    targetMode: "separate_profile" | "replace_profile" | "merge_profile";
     targetProfileId: string | null;
     profile: ProfileRecord;
     observations: Observation[];
@@ -1224,5 +1541,160 @@ export const desktopBridge = {
       return invoke("open_external_url", { url });
     }
     window.open(url, "_blank", "noopener,noreferrer");
+  },
+
+  async listWorkspaces(profileId?: string): Promise<Workspace[]> {
+    if (isTauriRuntime()) {
+      return invoke<Workspace[]>("list_workspaces", {
+        profileId: profileId ?? null,
+      });
+    }
+    return browserMockBackend.listWorkspaces(profileId);
+  },
+
+  async saveWorkspace(workspace: Workspace): Promise<Workspace> {
+    const parsed = WorkspaceSchema.safeParse(workspace);
+    if (!parsed.success) {
+      const messages = parsed.error.issues.map((i) => `${i.path.join(".") || "workspace"}: ${i.message}`);
+      throw { code: "WORKSPACE_INVALID", message: messages.join("; "), errors: messages };
+    }
+    if (isTauriRuntime()) {
+      await assertTauriStorageAvailable();
+      return invoke<Workspace>("save_workspace", { workspace: parsed.data });
+    }
+    return browserMockBackend.saveWorkspace(parsed.data);
+  },
+
+  async deleteWorkspace(workspaceId: string): Promise<void> {
+    if (isTauriRuntime()) {
+      await assertTauriStorageAvailable();
+      return invoke<void>("delete_workspace", { workspaceId });
+    }
+    browserMockBackend.deleteWorkspace(workspaceId);
+  },
+
+  async loadWorkspaceBundle(workspaceId: string): Promise<WorkspaceBundleData> {
+    if (isTauriRuntime()) {
+      const raw = await invoke<Record<string, unknown>>("load_workspace_bundle", { workspaceId });
+      const rawAudits = Array.isArray(raw.auditEvents) ? raw.auditEvents : [];
+      const auditEvents: AuditEvent[] = rawAudits.map((ev) => {
+        const rec = ev as Record<string, unknown>;
+        if (typeof rec.auditEventId === "string") {
+          return rec as unknown as AuditEvent;
+        }
+        return {
+          auditEventId: String(rec.eventId ?? ""),
+          workspaceId: String(rec.workspaceId ?? workspaceId),
+          operationId:
+            typeof rec.operationId === "string"
+              ? rec.operationId
+              : String(rec.eventId ?? workspaceId),
+          eventType: "check_in_committed",
+          entityType: "check_in_event",
+          entityId: String(rec.operationId ?? rec.eventId ?? workspaceId),
+          summary: String(rec.kind ?? "audit_event"),
+          occurredAtUtc: String(rec.createdAt ?? new Date().toISOString()),
+        };
+      });
+      return {
+        workspaceId,
+        recovery: (raw.recovery as Record<string, unknown>[]) ?? [],
+        workspace: (raw.workspace as Workspace | null) ?? null,
+        observations: (raw.observations as Observation[]) ?? [],
+        drafts: (raw.drafts as CheckInDraft[]) ?? [],
+        corrections: (raw.corrections as WorkspaceBundleData["corrections"]) ?? [],
+        checkinEvents: (raw.checkinEvents as CheckInEvent[]) ?? [],
+        references: ((raw.references ?? raw.personalReferences) as PersonalReference[]) ?? [],
+        actionReviews: (raw.actionReviews as ActionReviewRecord[]) ?? [],
+        schedules: (raw.schedules as Array<{ metricId: MetricId; schedule: MetricSchedule }>) ?? [],
+        clockHistory: (raw.clockHistory as ClockHistoryEntry[]) ?? [],
+        importBatches: (raw.importBatches as ImportBatchSummary[]) ?? [],
+        auditEvents,
+      };
+    }
+    return browserMockBackend.loadWorkspaceBundle(workspaceId);
+  },
+
+  async commitCheckIn(input: CommitCheckInInput): Promise<CommitCheckInReceipt> {
+    const validated = validateCommitCheckInBoundary(input);
+    if (isTauriRuntime()) {
+      await assertTauriStorageAvailable();
+      return invoke<CommitCheckInReceipt>("commit_checkin", { request: validated });
+    }
+    return browserMockBackend.commitCheckIn(validated);
+  },
+
+  async getOperationReceipt(
+    workspaceId: string,
+    operationId: string,
+  ): Promise<CommitCheckInReceipt | null> {
+    if (isTauriRuntime()) {
+      return invoke<CommitCheckInReceipt | null>("get_operation_receipt", {
+        workspaceId,
+        operationId,
+      });
+    }
+    return browserMockBackend.getOperationReceipt(workspaceId, operationId);
+  },
+
+  async listAuditEvents(workspaceId: string): Promise<AuditEvent[]> {
+    if (isTauriRuntime()) {
+      const raw = await invoke<Array<Record<string, unknown>>>("list_audit_events", { workspaceId });
+      return raw.map((rec) => {
+        if (typeof rec.auditEventId === "string") {
+          return rec as unknown as AuditEvent;
+        }
+        return {
+          auditEventId: String(rec.eventId ?? ""),
+          workspaceId: String(rec.workspaceId ?? workspaceId),
+          operationId:
+            typeof rec.operationId === "string"
+              ? rec.operationId
+              : String(rec.eventId ?? workspaceId),
+          eventType: "check_in_committed",
+          entityType: "check_in_event",
+          entityId: String(rec.operationId ?? rec.eventId ?? workspaceId),
+          summary: String(rec.kind ?? "audit_event"),
+          occurredAtUtc: String(rec.createdAt ?? new Date().toISOString()),
+        };
+      });
+    }
+    return browserMockBackend.listAuditEvents(workspaceId);
+  },
+
+  async snapshotLegacyDb(destinationPath?: string): Promise<LegacyDbSnapshotResult> {
+    if (isTauriRuntime()) {
+      await assertTauriStorageAvailable();
+      return invoke<LegacyDbSnapshotResult>("snapshot_legacy_db", {
+        snapshotName: destinationPath ?? null,
+      });
+    }
+    return browserMockBackend.snapshotLegacyDb(destinationPath);
+  },
+
+  async storeVaultKey(account: string, secretB64: string): Promise<void> {
+    if (isTauriRuntime()) {
+      await invoke("store_vault_key", { keyName: account, secretB64 });
+      return;
+    }
+    browserMockBackend.storeVaultKey(account, secretB64);
+  },
+
+  async loadVaultKey(account: string): Promise<string | null> {
+    if (isTauriRuntime()) {
+      const outcome = await invoke<{ status: string; secretB64?: string | null }>("load_vault_key", {
+        keyName: account,
+      });
+      return outcome?.secretB64 ?? null;
+    }
+    return browserMockBackend.loadVaultKey(account);
+  },
+
+  async deleteVaultKey(account: string): Promise<void> {
+    if (isTauriRuntime()) {
+      await invoke("delete_vault_key", { keyName: account });
+      return;
+    }
+    browserMockBackend.deleteVaultKey(account);
   },
 };
