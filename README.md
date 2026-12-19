@@ -4,11 +4,11 @@
 
 # CrewSignal
 
-**A local-first health journal for everyday and spaceflight use. Zero account required. Explainable guidance backed by cited sources.**
+**A local-first health journal for everyday and spaceflight use. No account required. Explainable guidance backed by cited sources.**
 
 <p>
   <a href="https://silentshiro-g1thub.github.io/crewsignal-spaceapps/">
-    <img src="https://img.shields.io/badge/Try_Live_Demo-Isolated_Synthetic_Profile-67448D?style=for-the-badge&logo=rocket&logoColor=white" alt="Try Live Demo with Isolated Synthetic Profile" />
+    <img src="https://img.shields.io/badge/Try_Live_Demo-Demo_Sandbox-67448D?style=for-the-badge&logo=rocket&logoColor=white" alt="Try Live Demo in the Demo Sandbox" />
   </a>
 </p>
 
@@ -21,7 +21,7 @@
 
 <p>
   <a href="#downloads">Downloads</a> &middot;
-  <a href="#core-workflows">Workflows</a> &middot;
+  <a href="#core-workflows">Inside the app</a> &middot;
   <a href="#contributors--attribution">Contributors</a> &middot;
   <a href="#research--documentation">Documentation</a> &middot;
   <a href="#what-we-learned">What we learned</a> &middot;
@@ -32,13 +32,13 @@
 
 ---
 
-CrewSignal helps people track twelve health indicators on their own device without cloud accounts, telemetry, or hidden black-box scores. Designed for the 2026 NASA International Space Apps Challenge ([Health Monitoring Software](https://www.spaceappschallenge.org/2026/challenges/health-monitoring-software/)), it separates everyday personal logs from mission-day schedules and lets you try every workflow in an isolated synthetic demo (`SIM-01`).
+CrewSignal helps people track twelve health indicators on their own device without cloud accounts, telemetry, or hidden black-box scores. Designed for the 2026 NASA International Space Apps Challenge ([Health Monitoring Software](https://www.spaceappschallenge.org/2026/challenges/health-monitoring-software/)), it separates everyday personal logs from mission-day schedules and provides a separate Demo Sandbox for trying sample readings.
 
 CrewSignal is a manual-entry personal journaling and educational prototype. It is **not** endorsed by NASA, CDC, or NIST, does **not** perform clinical diagnosis or flight-readiness certification, and does **not** claim compliance with NASA-STD-3001 Volume 2.
 
 ---
 
-<h2 id="downloads" align="center">Downloads &amp; Quick Start</h2>
+<h2 id="downloads" align="center">How do I get started?</h2>
 
 <table align="center">
   <thead>
@@ -67,7 +67,7 @@ CrewSignal is a manual-entry personal journaling and educational prototype. It i
     <tr>
       <td><strong>Offline Web App</strong></td>
       <td>Progressive Web App (modern Chrome, Edge, Firefox, Safari)</td>
-      <td>Open the <a href="https://silentshiro-g1thub.github.io/crewsignal-spaceapps/">Live Demo</a> to explore <code>SIM-01</code> immediately with zero install. Install from the browser menu for offline caching.</td>
+      <td>Open the <a href="https://silentshiro-g1thub.github.io/crewsignal-spaceapps/">Live Demo</a> and try a sample check-in without installing anything. Use synthetic data only. Personal imports are disabled in the public demo.</td>
     </tr>
   </tbody>
 </table>
@@ -75,20 +75,69 @@ CrewSignal is a manual-entry personal journaling and educational prototype. It i
 
 ---
 
-<h2 id="core-workflows" align="center">Core Workflows</h2>
+<h2 id="core-workflows" align="center">What is inside the app?</h2>
 
-<p align="center">
-  <img src="docs/media/check-in.gif" width="768" alt="Open Check-in, enter seven hours and thirty minutes of sleep, then save and review the confirmation." />
-  <br /><em>Log a single sleep reading without filling out the other eleven indicators.</em>
-</p>
+### How does a week of readings look in CrewSignal?
 
-### Run locally
+<!-- Attach the 1:26 CrewSignal video here. Replace this entire comment with the GitHub attachment URL on its own line. -->
+
+[A week in readings](docs/demo-script.md) follows a sleep check-in, seven morning pulse measurements and a separate mission log. The walkthroughs use synthetic data in the local web app.
+
+<details open>
+  <summary><strong>Can I log just one reading?</strong></summary>
+  <p align="center">
+    <img src="docs/media/check-in.gif" width="720" alt="Enter seven hours and thirty minutes of sleep and review the save confirmation." />
+    <br /><em>Leave the other eleven indicators blank. The sleep entry stays on this device.</em>
+  </p>
+</details>
+
+<details>
+  <summary><strong>How do I bring in a week of readings?</strong></summary>
+  <p align="center">
+    <img src="docs/media/import.gif" width="720" alt="Choose a CSV, check the timestamp, pulse and notes columns, preview seven valid rows and commit the import." />
+    <br /><em>Review the column mapping and any rejected rows before saving.</em>
+  </p>
+</details>
+
+<details>
+  <summary><strong>What changed over the week?</strong></summary>
+  <p align="center">
+    <img src="docs/media/trends.gif" width="720" alt="Switch the resting heart rate chart to a table of dated pulse readings." />
+    <br /><em>The chart shows the range from 67 to 72 bpm. The table gives the exact value for each morning.</em>
+  </p>
+</details>
+
+<details>
+  <summary><strong>Which readings relate to a body system?</strong></summary>
+  <p align="center">
+    <img src="docs/media/body.gif" width="720" alt="Select Cardiovascular in Body explorer and open the heart rate trend." />
+    <br /><em>Body explorer connects a system to its recorded indicators and explains what those readings can tell you.</em>
+  </p>
+</details>
+
+<details>
+  <summary><strong>What will someone see in my report?</strong></summary>
+  <p align="center">
+    <img src="docs/media/reports.gif" width="720" alt="Clear Include record identifiers, check the excluded fields and export a CSV report." />
+    <br /><em>Private notes start excluded. Turn off identifiers as well and check the preview before exporting.</em>
+  </p>
+</details>
+
+<details>
+  <summary><strong>How do I keep a mission log separate?</strong></summary>
+  <p align="center">
+    <img src="docs/media/mission.gif" width="720" alt="Create a Mission workspace called Lunar Analog and return to Today to view its mission clock." />
+    <br /><em>Switch workspaces to track mission days independently of everyday entries.</em>
+  </p>
+</details>
+
+### How do I run CrewSignal locally?
 
 Use Node.js 24.18.0 and pnpm 12.21.0. Run `pnpm install --frozen-lockfile` from the repository root, then `pnpm run dev:web`. See [Contributing](CONTRIBUTING.md) for desktop prerequisites and verification commands.
 
 ---
 
-<h2 id="contributors--attribution" align="center">Contributors &amp; Attribution</h2>
+<h2 id="contributors--attribution" align="center">Who built CrewSignal?</h2>
 
 <table align="center">
   <thead>
@@ -115,7 +164,7 @@ Use Node.js 24.18.0 and pnpm 12.21.0. Run `pnpm install --frozen-lockfile` from 
 
 ---
 
-<h2 id="research--documentation" align="center">Research &amp; Documentation</h2>
+<h2 id="research--documentation" align="center">What research informs the app?</h2>
 
 <table align="center">
   <thead>
@@ -167,7 +216,7 @@ Use Node.js 24.18.0 and pnpm 12.21.0. Run `pnpm install --frozen-lockfile` from 
 
 ---
 
-<h2 id="what-we-learned" align="center">What we learned</h2>
+<h2 id="what-we-learned" align="center">What did we learn?</h2>
 
 Early prototypes copied shared TypeScript modules into each app directory with a sync script. That worked until one target drifted slightly behind during a deadline sprint, turning simple schema tweaks into three-way debugging sessions. Moving to pnpm workspaces let both the web app and the Tauri desktop app consume a single validated contract package directly, trading a slightly stricter build boundary for confidence that unit conversions and validation rules never fork silently.
 
@@ -177,7 +226,7 @@ On the guidance side, our first instinct was to surface feedback whenever a tren
 
 ---
 
-<h2 id="faq" align="center">FAQ</h2>
+<h2 id="faq" align="center">What else should I know?</h2>
 
 <details>
   <summary><strong>How does offline privacy and encryption work?</strong></summary>
