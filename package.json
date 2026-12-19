@@ -11,6 +11,7 @@
     "setup:desktop": "pnpm install --frozen-lockfile --filter @crewsignal/desktop...",
     "setup:windows": "pnpm install --frozen-lockfile --filter @crewsignal/desktop...",
     "dev": "pnpm --filter @crewsignal/desktop run dev",
+    "demo:web": "pnpm --filter @crewsignal/web exec vite --mode sandbox --port 5174",
     "dev:web": "pnpm --filter @crewsignal/web run dev",
     "dev:desktop": "pnpm --filter @crewsignal/desktop run dev",
     "dev:windows": "pnpm --filter @crewsignal/desktop run tauri:dev -- --locked",

@@ -10,7 +10,7 @@ import {
 } from './storage/persistence';
 
 const DEMO_DB_NAME = 'crewsignal_demo_v1';
-const IS_DEMO_ONLY = import.meta.env.VITE_DEMO_ONLY === 'true';
+const IS_DEMO_ONLY = import.meta.env.MODE === 'sandbox' || import.meta.env.VITE_DEMO_ONLY === 'true';
 
 function formatStorageBanner(status: StoragePersistenceStatus | null): string | null {
   if (!status) {

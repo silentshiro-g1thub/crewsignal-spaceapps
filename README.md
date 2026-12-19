@@ -7,8 +7,8 @@
 **A local-first health journal for everyday and spaceflight use. No account required. Explainable guidance backed by cited sources.**
 
 <p>
-  <a href="https://silentshiro-g1thub.github.io/crewsignal-spaceapps/">
-    <img src="https://img.shields.io/badge/Try_Live_Demo-Demo_Sandbox-67448D?style=for-the-badge&logo=rocket&logoColor=white" alt="Try Live Demo in the Demo Sandbox" />
+  <a href="#demo-sandbox">
+    <img src="https://img.shields.io/badge/Demo_Sandbox-Run_locally-67448D?style=for-the-badge&logo=rocket&logoColor=white" alt="Run the Demo Sandbox locally" />
   </a>
 </p>
 
@@ -17,6 +17,16 @@
   <a href="#downloads"><img src="https://img.shields.io/badge/Platform-Web%20%7C%20Windows%20%7C%20macOS%20%7C%20Linux-403362?style=flat-square" alt="Platforms: Web, Windows, macOS, Linux" /></a>
   <a href="docs/DESIGN.md"><img src="https://img.shields.io/badge/Accessibility-WCAG_2.2_AA_Target_(Pending_Audit)-795284?style=flat-square" alt="Accessibility: WCAG 2.2 AA Target (Pending Full Audit)" /></a>
   <a href="docs/PRIVACY.md"><img src="https://img.shields.io/badge/Privacy-Local--First-533E7E?style=flat-square" alt="Privacy: Local-First" /></a>
+</p>
+
+<p>
+  <a href="https://react.dev/"><img src="https://img.shields.io/badge/React-514075?style=flat-square&amp;logo=react&amp;logoColor=white" alt="React" /></a>
+  <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-514075?style=flat-square&amp;logo=typescript&amp;logoColor=white" alt="TypeScript" /></a>
+  <a href="https://vite.dev/"><img src="https://img.shields.io/badge/Vite-514075?style=flat-square&amp;logo=vite&amp;logoColor=white" alt="Vite" /></a>
+  <a href="https://v2.tauri.app/"><img src="https://img.shields.io/badge/Tauri-514075?style=flat-square&amp;logo=tauri&amp;logoColor=white" alt="Tauri" /></a>
+  <a href="https://rust-lang.org/"><img src="https://img.shields.io/badge/Rust-514075?style=flat-square&amp;logo=rust&amp;logoColor=white" alt="Rust" /></a>
+  <a href="https://sqlite.org/"><img src="https://img.shields.io/badge/SQLite-514075?style=flat-square&amp;logo=sqlite&amp;logoColor=white" alt="SQLite" /></a>
+  <a href="https://pnpm.io/"><img src="https://img.shields.io/badge/pnpm-514075?style=flat-square&amp;logo=pnpm&amp;logoColor=white" alt="pnpm" /></a>
 </p>
 
 <p>
@@ -73,7 +83,7 @@ CrewSignal is a manual-entry personal journaling and educational prototype. It i
     <tr>
       <td><strong>Offline Web App</strong></td>
       <td>Progressive Web App (modern Chrome, Edge, Firefox, Safari)</td>
-      <td>Open the <a href="https://silentshiro-g1thub.github.io/crewsignal-spaceapps/">Live Demo</a> and try a sample check-in without installing anything. Use synthetic data only. Personal imports are disabled in the public demo.</td>
+      <td>Follow the <a href="#demo-sandbox">Demo Sandbox instructions</a> to try a sample check-in with synthetic data.</td>
     </tr>
   </tbody>
 </table>
@@ -134,6 +144,17 @@ CrewSignal is a manual-entry personal journaling and educational prototype. It i
     <br /><em>Switch workspaces to track mission days independently of everyday entries.</em>
   </p>
 </details>
+
+<h3 id="demo-sandbox">How do I try the Demo Sandbox?</h3>
+
+With Node.js 24.18.0 and pnpm 12.21.0 installed, run these commands from the repository root.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm run demo:web
+```
+
+Open the local URL printed by Vite and look for **Synthetic demo data** on Today. Use sample readings only. The sandbox uses separate browser storage and restricts personal imports.
 
 ### How do I run CrewSignal locally?
 
