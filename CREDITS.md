@@ -3,10 +3,17 @@
 ## Team & Challenge
 
 - **Project:** CrewSignal (offline-first spaceflight crew health observation, trend comparison, and controlled reporting prototype)
-- **Team:** **POP N' SEB** — Manila, Philippines
+- **Team:** **POP N' SEB**, Manila, Philippines
 - **Event:** 2026 NASA International Space Apps Challenge ([2026 event](https://www.spaceappschallenge.org/2026/), [Manila local event](https://www.spaceappschallenge.org/2026/local-events/manila/))
 - **Challenge:** [Health Monitoring Software](https://www.spaceappschallenge.org/2026/challenges/health-monitoring-software/)
 - **Project License:** Apache License, Version 2.0 (`LICENSE`)
+
+- Gabriel Ardee R. Laraño, Tech Lead
+- Jemuel A. Villaret, Backend Developer
+- Kennz Christian M. Balite, Backend Developer
+- Jeremae Gain Tan, Quality Assurance & Bug Fixing
+- Brionny Renchy Tinonga, UI / UX Developer
+- Ronalyn Parreño, UI / UX Developer
 
 CrewSignal is an independent manual-entry prototype using synthetic demonstration datasets (`SIM-01`, `SIM-SCHEDULE`, `SIM-EMPTY`). It is **not** endorsed by NASA, CDC, or NIST, does **not** perform autonomous clinical diagnosis or flight-readiness certification, and does **not** claim compliance with NASA-STD-3001 Volume 2.
 

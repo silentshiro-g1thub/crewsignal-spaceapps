@@ -1,5 +1,19 @@
 # CrewSignal Verification & Release Evidence (`EVIDENCE.md`)
 
+## v1.0.0 Implementation Verification
+
+- **Base commit:** `2c1d864f`
+- **Branch:** `feat/v1-local-first`
+- **Local environment:** macOS (Darwin), Node `v24.18.0`, npm `11.21.3`. Rust and Cargo are not installed on this local machine.
+
+| Verification Layer | Scope & Status |
+| --- | --- |
+| Automated checks | Workspace typechecks (`@crewsignal/shared`, `@crewsignal/application`, `@crewsignal/ui`, `@crewsignal/web`, `@crewsignal/desktop`), unit/integration tests, legacy v0.1/v0.2 migration suite (`pnpm run test:migrations`), web production build (`pnpm run build:web`), Playwright E2E harness (`pnpm run test:e2e`), and clean-source boundary verifier (`node scripts/verify-clean-source.mjs`). Run these commands and record pass/fail counts on the final branch tip before tagging `v1.0.0`. |
+| Native Rust / Tauri build | Pending on hosts with Rust/Cargo and platform SDKs (this local macOS host does not have Rust or Cargo installed). |
+| Installed apps & physical devices | Pending manual offline verification on **Windows 11 x64** (NSIS offline WebView2), **macOS 14+** (Apple silicon and Intel DMG), **Ubuntu 22.04 / 24.04** (DEB and AppImage), **iOS Safari**, and **Android Chrome**. Automated harness and headless browser checks do not substitute for installed-app, screen-reader, or physical-device testing. |
+
+Historical v0.1 and v0.2 verification records are preserved intact below.
+
 ## Default report privacy
 
 Working changes based on `348e65b`. The audited `373a265` commit was unavailable in this checkout.
@@ -139,7 +153,7 @@ Clean-source verification passed after temporarily normalizing CRLF line endings
     - Signing status: `NotSigned`
     - WebView2 mode: Evergreen bootstrapper default (`downloadBootstrapper`); airgapped `offlineInstaller` option documented in `desktop/README.md`.
 - **Playwright Chromium E2E, `forced-colors` & Viewport Verification:**
-  - Author suite (`npm run test:e2e`): `4 passed` (`0` failed)
+  - Author suite (`pnpm run test:e2e`): `4 passed` (`0` failed)
   - Independent `@verifier` live audit: `0` external requests, `0` page/console errors, `0` `axe-core` violations (including `forcedColors: "active"` Windows High Contrast in Light & Dark), `0` horizontal overflows across `1440×900`, `768×1024`, `720×900`, `390×844` (Dark & Light), and `320×568` (`400%` zoom).
 
 ### 2.4 Android Mobile Application (`mobile/`) — **PASS (Headless JS / SQLite / Hermes Export) · HOST-LIMITED (Native `.apk` & Physical Devices)**
@@ -416,7 +430,7 @@ Both new tests were run against the `f92ef39` source in a separate worktree: 2 f
 
 **Scope.** This round changes mobile only: `ReportsScreen.tsx`, `CrewSignalContext.tsx`, `Modals.tsx` (an optional consent slot and a test ID for the secondary action), and `sqliteStore.ts` (an opt-out of the reference lock for read-only snapshots). No shared-core file changed. Windows and the website replace only the active profile (§6.7), so they have no inactive-target preview. Their pre-replace backup wording was not re-examined in this round.
 
-**Rerun on the fix branch (Windows 11 host, 2026-11-13).** Shared-core sync: website, desktop and mobile each match all 37 files by SHA-256. Clean-source check: **PASS**. Shared core (Vitest): 4 files, 34 tests passed. Mobile Jest: 3 suites, **27** tests passed (25 before this round, plus the 2 new tests). Mobile `tsc --noEmit`: clean. Mobile Hermes export (`npm run export`): completed. Website: Vitest 14/14, production build OK, Playwright e2e 11/11. Desktop: `tsc` clean, Vitest 23/23, Vite build OK, Playwright e2e 6/6, `cargo test` 21 passed, 0 failed.
+**Rerun on the fix branch (Windows 11 host, 2026-11-13).** Shared-core sync: website, desktop and mobile each match all 37 files by SHA-256. Clean-source check: **PASS**. Shared core (Vitest): 4 files, 34 tests passed. Mobile Jest: 3 suites, **27** tests passed (25 before this round, plus the 2 new tests). Mobile `tsc --noEmit`: clean. Mobile Hermes export (`pnpm run export`): completed. Website: Vitest 14/14, production build OK, Playwright e2e 11/11. Desktop: `tsc` clean, Vitest 23/23, Vite build OK, Playwright e2e 6/6, `cargo test` 21 passed, 0 failed.
 
 With these results, `S10`, `G07` and `G12` remain **PASS** on the fix branch, using the headless Jest/SQLite harness. Device checks are listed in §7.
 
@@ -439,7 +453,7 @@ Both new tests were run against the `35501de` source (source files stashed, new 
 
 **Scope.** This round changes mobile only: `ReportsScreen.tsx` and `Modals.tsx`. No shared-core file changed, and the platform file adapter is unchanged (it already supported `chooseDestination`). Windows and the website are unchanged.
 
-**Rerun on the fix branch (Windows 11 host, 2026-11-13).** Shared-core sync: website, desktop and mobile each match all 37 files by SHA-256. Clean-source check: **PASS**. Shared core (Vitest): 4 files, 34 tests passed. Mobile Jest: 3 suites, **29** tests passed (27 before this round, plus the 2 new tests). Mobile `tsc --noEmit`: clean. Mobile Hermes export (`npm run export`): completed. Website: Vitest 14/14, production build OK, Playwright e2e 11/11. Desktop: `tsc` clean, Vitest 23/23, Vite build OK, Playwright e2e 6/6, `cargo test` 21 passed, 0 failed.
+**Rerun on the fix branch (Windows 11 host, 2026-11-13).** Shared-core sync: website, desktop and mobile each match all 37 files by SHA-256. Clean-source check: **PASS**. Shared core (Vitest): 4 files, 34 tests passed. Mobile Jest: 3 suites, **29** tests passed (27 before this round, plus the 2 new tests). Mobile `tsc --noEmit`: clean. Mobile Hermes export (`pnpm run export`): completed. Website: Vitest 14/14, production build OK, Playwright e2e 11/11. Desktop: `tsc` clean, Vitest 23/23, Vite build OK, Playwright e2e 6/6, `cargo test` 21 passed, 0 failed.
 
 The follow-up that tightened these tests changed only `mobile/tests/mobile-ui.test.tsx`; after it, mobile Jest was rerun (3 suites, 29/29) and mobile `tsc --noEmit` is clean.
 
