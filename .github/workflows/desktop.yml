@@ -1,0 +1,266 @@
+name: Desktop Packaging
+
+on:
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - 'shared/**'
+      - 'packages/**'
+      - 'package.json'
+      - 'pnpm-workspace.yaml'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/desktop.yml'
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '24.18.0'
+  RUST_VERSION: '1.96.0'
+
+jobs:
+  package-unsigned:
+    if: github.event_name == 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows-x64-offline
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            config: src-tauri/tauri.offline.conf.json
+            artifact_glob: desktop/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe
+          - name: macos-arm64
+            os: macos-14
+            target: aarch64-apple-darwin
+            config: src-tauri/tauri.macos.conf.json
+            artifact_glob: desktop/src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
+          - name: macos-x64
+            os: macos-14
+            target: x86_64-apple-darwin
+            config: src-tauri/tauri.macos.conf.json
+            artifact_glob: desktop/src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*.dmg
+          - name: linux-ubuntu-22.04-x64
+            os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            config: src-tauri/tauri.linux.conf.json
+            artifact_glob: |
+              desktop/src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/deb/*.deb
+              desktop/src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/appimage/*.AppImage
+          - name: linux-ubuntu-24.04-x64
+            os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            config: src-tauri/tauri.linux.conf.json
+            artifact_glob: |
+              desktop/src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/deb/*.deb
+              desktop/src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/appimage/*.AppImage
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - name: Install Linux Tauri dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            libappindicator3-dev \
+            libgtk-3-dev \
+            librsvg2-dev \
+            libssl-dev \
+            libwebkit2gtk-4.1-dev \
+            patchelf \
+            pkg-config
+      - name: Install Rust toolchain
+        shell: bash
+        run: |
+          rustup toolchain install "${RUST_VERSION}" --profile minimal
+          rustup default "${RUST_VERSION}"
+          rustup target add "${{ matrix.target }}"
+          rustc --version
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            desktop/src-tauri/target
+          key: cargo-desktop-${{ matrix.name }}-${{ env.RUST_VERSION }}-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}
+      - run: pnpm install --frozen-lockfile
+      - name: Build unsigned candidate installer
+        run: >-
+          pnpm --filter @crewsignal/desktop run tauri:build
+          --target ${{ matrix.target }}
+          --config ${{ matrix.config }}
+          -- --locked
+      - name: Generate SHA-256 checksums
+        shell: bash
+        run: |
+          mkdir -p dist-artifacts
+          node -e '
+            const fs = require("node:fs");
+            const path = require("node:path");
+            const crypto = require("node:crypto");
+            const dirs = [
+              "desktop/src-tauri/target/${{ matrix.target }}/release/bundle/nsis",
+              "desktop/src-tauri/target/${{ matrix.target }}/release/bundle/dmg",
+              "desktop/src-tauri/target/${{ matrix.target }}/release/bundle/deb",
+              "desktop/src-tauri/target/${{ matrix.target }}/release/bundle/appimage"
+            ];
+            const lines = [];
+            for (const dir of dirs) {
+              if (!fs.existsSync(dir)) continue;
+              for (const entry of fs.readdirSync(dir)) {
+                if (!/(-setup\.exe|\.dmg|\.deb|\.AppImage)$/i.test(entry)) continue;
+                const full = path.join(dir, entry);
+                const hash = crypto.createHash("sha256").update(fs.readFileSync(full)).digest("hex");
+                lines.push(`${hash}  ${entry}`);
+              }
+            }
+            if (lines.length === 0) throw new Error("No installer artifacts found for checksum generation.");
+            fs.writeFileSync("dist-artifacts/SHA256SUMS.txt", lines.join("\n") + "\n");
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: crewsignal-${{ matrix.name }}-candidate
+          path: |
+            ${{ matrix.artifact_glob }}
+            dist-artifacts/SHA256SUMS.txt
+          if-no-files-found: error
+
+  package-release:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+    environment: release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows-x64-offline
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            config: src-tauri/tauri.offline.conf.json
+            artifact_glob: desktop/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe
+          - name: macos-arm64
+            os: macos-14
+            target: aarch64-apple-darwin
+            config: src-tauri/tauri.macos.conf.json
+            artifact_glob: desktop/src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
+          - name: macos-x64
+            os: macos-14
+            target: x86_64-apple-darwin
+            config: src-tauri/tauri.macos.conf.json
+            artifact_glob: desktop/src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*.dmg
+          - name: linux-ubuntu-22.04-x64
+            os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            config: src-tauri/tauri.linux.conf.json
+            artifact_glob: |
+              desktop/src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/deb/*.deb
+              desktop/src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/appimage/*.AppImage
+          - name: linux-ubuntu-24.04-x64
+            os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            config: src-tauri/tauri.linux.conf.json
+            artifact_glob: |
+              desktop/src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/deb/*.deb
+              desktop/src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/appimage/*.AppImage
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - name: Install Linux Tauri dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            libappindicator3-dev \
+            libgtk-3-dev \
+            librsvg2-dev \
+            libssl-dev \
+            libwebkit2gtk-4.1-dev \
+            patchelf \
+            pkg-config
+      - name: Install Rust toolchain
+        shell: bash
+        run: |
+          rustup toolchain install "${RUST_VERSION}" --profile minimal
+          rustup default "${RUST_VERSION}"
+          rustup target add "${{ matrix.target }}"
+          rustc --version
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            desktop/src-tauri/target
+          key: cargo-desktop-${{ matrix.name }}-${{ env.RUST_VERSION }}-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}
+      - run: pnpm install --frozen-lockfile
+      - name: Build signed release installer
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          WINDOWS_CERTIFICATE_THUMBPRINT: ${{ secrets.WINDOWS_CERTIFICATE_THUMBPRINT }}
+          WINDOWS_TIMESTAMP_URL: ${{ secrets.WINDOWS_TIMESTAMP_URL }}
+        run: >-
+          pnpm --filter @crewsignal/desktop run tauri:build
+          --target ${{ matrix.target }}
+          --config ${{ matrix.config }}
+          -- --locked
+      - name: Generate SHA-256 checksums
+        shell: bash
+        run: |
+          mkdir -p dist-artifacts
+          node -e '
+            const fs = require("node:fs");
+            const path = require("node:path");
+            const crypto = require("node:crypto");
+            const dirs = [
+              "desktop/src-tauri/target/${{ matrix.target }}/release/bundle/nsis",
+              "desktop/src-tauri/target/${{ matrix.target }}/release/bundle/dmg",
+              "desktop/src-tauri/target/${{ matrix.target }}/release/bundle/deb",
+              "desktop/src-tauri/target/${{ matrix.target }}/release/bundle/appimage"
+            ];
+            const lines = [];
+            for (const dir of dirs) {
+              if (!fs.existsSync(dir)) continue;
+              for (const entry of fs.readdirSync(dir)) {
+                if (!/(-setup\.exe|\.dmg|\.deb|\.AppImage)$/i.test(entry)) continue;
+                const full = path.join(dir, entry);
+                const hash = crypto.createHash("sha256").update(fs.readFileSync(full)).digest("hex");
+                lines.push(`${hash}  ${entry}`);
+              }
+            }
+            if (lines.length === 0) throw new Error("No installer artifacts found for checksum generation.");
+            fs.writeFileSync("dist-artifacts/SHA256SUMS.txt", lines.join("\n") + "\n");
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: crewsignal-${{ matrix.name }}-release
+          path: |
+            ${{ matrix.artifact_glob }}
+            dist-artifacts/SHA256SUMS.txt
+          if-no-files-found: error
