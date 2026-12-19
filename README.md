@@ -32,6 +32,12 @@
 
 ---
 
+<div align="center">
+
+https://github.com/user-attachments/assets/605aabb3-64a9-4548-89c6-6aed6738401a
+
+</div>
+
 CrewSignal helps people track twelve health indicators on their own device without cloud accounts, telemetry, or hidden black-box scores. Designed for the 2026 NASA International Space Apps Challenge ([Health Monitoring Software](https://www.spaceappschallenge.org/2026/challenges/health-monitoring-software/)), it separates everyday personal logs from mission-day schedules and provides a separate Demo Sandbox for trying sample readings.
 
 CrewSignal is a manual-entry personal journaling and educational prototype. It is **not** endorsed by NASA, CDC, or NIST, does **not** perform clinical diagnosis or flight-readiness certification, and does **not** claim compliance with NASA-STD-3001 Volume 2.
@@ -78,8 +84,6 @@ CrewSignal is a manual-entry personal journaling and educational prototype. It i
 <h2 id="core-workflows" align="center">What is inside the app?</h2>
 
 ### How does a week of readings look in CrewSignal?
-
-<!-- Attach the 1:26 CrewSignal video here. Replace this entire comment with the GitHub attachment URL on its own line. -->
 
 [A week in readings](docs/demo-script.md) follows a sleep check-in, seven morning pulse measurements and a separate mission log. The walkthroughs use synthetic data in the local web app.
 
